@@ -1,0 +1,36 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{C5F0A1C7-EA59-4017-8852-2E5D4C84091A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RgbSync.Core", "src\RgbSync.Core\RgbSync.Core.csproj", "{788785E3-01AD-49D8-AB3A-389ABD4B733B}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{844E8B4D-DC47-4A2C-8A77-29042AC6F3DD}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RgbSync.Tests", "tests\RgbSync.Tests\RgbSync.Tests.csproj", "{AAE86764-1752-4DEE-8C63-00E622CA5173}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{788785E3-01AD-49D8-AB3A-389ABD4B733B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{788785E3-01AD-49D8-AB3A-389ABD4B733B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{788785E3-01AD-49D8-AB3A-389ABD4B733B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{788785E3-01AD-49D8-AB3A-389ABD4B733B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{AAE86764-1752-4DEE-8C63-00E622CA5173}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AAE86764-1752-4DEE-8C63-00E622CA5173}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AAE86764-1752-4DEE-8C63-00E622CA5173}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AAE86764-1752-4DEE-8C63-00E622CA5173}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{788785E3-01AD-49D8-AB3A-389ABD4B733B} = {C5F0A1C7-EA59-4017-8852-2E5D4C84091A}
+		{AAE86764-1752-4DEE-8C63-00E622CA5173} = {844E8B4D-DC47-4A2C-8A77-29042AC6F3DD}
+	EndGlobalSection
+EndGlobal

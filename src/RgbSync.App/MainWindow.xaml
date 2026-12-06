@@ -1,0 +1,212 @@
+<Window x:Class="RgbSync.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="RgbSync" Width="1100" Height="720" MinWidth="900" MinHeight="600"
+        Background="{StaticResource Bg}" WindowStartupLocation="CenterScreen">
+    <Grid Margin="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="460"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <TabControl Grid.Column="0" Background="{StaticResource Panel}" BorderThickness="0">
+            <!-- EFFECTS -->
+            <TabItem Header="Effects">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12">
+                        <TextBlock Text="Profile" Style="{StaticResource Label}" Margin="0,0,0,3"/>
+                        <DockPanel>
+                            <Button x:Name="DeleteProfileButton" DockPanel.Dock="Right" Content="Delete" Click="DeleteProfile_Click" Margin="6,0,0,0"/>
+                            <Button DockPanel.Dock="Right" Content="Save" Click="SaveProfile_Click" Margin="6,0,0,0"/>
+                            <ComboBox x:Name="ProfileBox" SelectionChanged="ProfileBox_SelectionChanged"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,6,0,0">
+                            <Button DockPanel.Dock="Right" Content="Save as new" Click="SaveAsProfile_Click" Margin="6,0,0,0"/>
+                            <TextBox x:Name="NewProfileName" ToolTip="Name for a new profile"/>
+                        </DockPanel>
+                        <TextBlock x:Name="DirtyText" Foreground="#E0A040" Margin="0,4,0,0" Visibility="Collapsed" Text="Unsaved changes"/>
+
+                        <TextBlock Text="Effect" Style="{StaticResource Label}"/>
+                        <ComboBox x:Name="TypeBox" SelectionChanged="Setting_Changed"/>
+                        <TextBlock x:Name="TypeHelp" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+
+                        <StackPanel x:Name="ColorsPanel">
+                            <TextBlock Text="Colours (#RRGGBB, comma separated)" Style="{StaticResource Label}"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Pick…" Click="PickColor_Click" Margin="6,0,0,0"/>
+                                <TextBox x:Name="ColorsBox" TextChanged="Setting_Changed"/>
+                            </DockPanel>
+                            <ItemsControl x:Name="Swatches" Margin="0,6,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Width="26" Height="18" Margin="0,0,4,0" CornerRadius="3" Background="{Binding}" BorderBrush="#555" BorderThickness="1"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <StackPanel x:Name="SpeedPanel">
+                            <TextBlock x:Name="SpeedLabel" Style="{StaticResource Label}"/>
+                            <Slider x:Name="SpeedSlider" Minimum="0" Maximum="2" SmallChange="0.01" LargeChange="0.1" ValueChanged="Setting_Changed"/>
+                        </StackPanel>
+                        <StackPanel x:Name="ScalePanel">
+                            <TextBlock x:Name="ScaleLabel" Style="{StaticResource Label}"/>
+                            <Slider x:Name="ScaleSlider" Minimum="0.1" Maximum="4" SmallChange="0.05" LargeChange="0.25" ValueChanged="Setting_Changed"/>
+                        </StackPanel>
+                        <StackPanel x:Name="DirectionPanel">
+                            <TextBlock x:Name="DirectionLabel" Style="{StaticResource Label}"/>
+                            <Slider x:Name="DirectionSlider" Minimum="0" Maximum="359" SmallChange="1" LargeChange="45" TickFrequency="45" IsSnapToTickEnabled="False" ValueChanged="Setting_Changed"/>
+                        </StackPanel>
+                        <StackPanel x:Name="TailPanel">
+                            <TextBlock x:Name="TailLabel" Style="{StaticResource Label}"/>
+                            <Slider x:Name="TailSlider" Minimum="0.05" Maximum="1" SmallChange="0.01" LargeChange="0.1" ValueChanged="Setting_Changed"/>
+                        </StackPanel>
+
+                        <StackPanel x:Name="KeyframePanel">
+                            <TextBlock Text="Pattern keyframes" Style="{StaticResource Heading}"/>
+                            <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                                       Text="At each time (seconds), the case shows these colours as a gradient. The lights blend smoothly between keyframes and loop."/>
+                            <DataGrid x:Name="KeyframeGrid" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True"
+                                      HeadersVisibility="Column" Height="170" Margin="0,6,0,0" CellEditEnding="KeyframeGrid_CellEditEnding"
+                                      RowEditEnding="KeyframeGrid_RowEditEnding">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Time (s)" Binding="{Binding Time, UpdateSourceTrigger=PropertyChanged}" Width="70"/>
+                                    <DataGridTextColumn Header="Colours" Binding="{Binding Colors, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock x:Name="LoopLabel" Style="{StaticResource Label}"/>
+                            <Slider x:Name="LoopSlider" Minimum="0" Maximum="20" SmallChange="0.1" LargeChange="1" ValueChanged="Setting_Changed"/>
+                        </StackPanel>
+
+                        <TextBlock Text="Overall" Style="{StaticResource Heading}"/>
+                        <TextBlock x:Name="BrightnessLabel" Style="{StaticResource Label}" Margin="0,0,0,3"/>
+                        <Slider x:Name="BrightnessSlider" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" ValueChanged="Brightness_Changed"/>
+                        <CheckBox x:Name="PauseBox" Content="Pause lighting (hand control back to other software)" Click="PauseBox_Click" Margin="0,8,0,0"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- SETUP -->
+            <TabItem Header="Setup">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12">
+                        <TextBlock Text="OpenRGB" Style="{StaticResource Heading}" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="StatusText" TextWrapping="Wrap"/>
+
+                        <TextBlock Text="Devices" Style="{StaticResource Heading}"/>
+                        <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap" Text="Untick a device to leave it out of the effects."/>
+                        <ItemsControl x:Name="DeviceList" Margin="0,4,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox IsChecked="{Binding Enabled}" Content="{Binding Label}" Click="DeviceEnabled_Click"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="Identify fans on the ARGB headers" Style="{StaticResource Heading}"/>
+                        <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                                   Text="Daisy-chained fans look like one long strip to OpenRGB. Pick a header, then step through it: one fan's worth of LEDs lights up white at a time. Choose where that fan sits, then save."/>
+                        <TextBlock Text="Header" Style="{StaticResource Label}"/>
+                        <ComboBox x:Name="ZoneBox" SelectionChanged="ZoneBox_SelectionChanged"/>
+                        <Grid Margin="0,6,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="60"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="60"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="LEDs on header " VerticalAlignment="Center"/>
+                            <TextBox x:Name="ZoneSizeBox" Grid.Column="1"/>
+                            <Button Grid.Column="2" Content="Set" Click="ResizeZone_Click" Margin="6,0,12,0" MinWidth="40"/>
+                            <TextBlock Grid.Column="3" Text="LEDs per fan " VerticalAlignment="Center"/>
+                            <TextBox x:Name="PerFanBox" Grid.Column="4" Text="12" TextChanged="PerFanBox_TextChanged"/>
+                        </Grid>
+                        <DockPanel Margin="0,10,0,0">
+                            <Button DockPanel.Dock="Left" Content="◀" Click="PrevChunk_Click" MinWidth="36"/>
+                            <Button DockPanel.Dock="Left" Content="▶" Click="NextChunk_Click" MinWidth="36"/>
+                            <TextBlock x:Name="ChunkText" VerticalAlignment="Center" Margin="6,0"/>
+                        </DockPanel>
+                        <TextBlock Text="This fan is" Style="{StaticResource Label}"/>
+                        <ComboBox x:Name="SlotBox" SelectionChanged="SlotBox_SelectionChanged"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <ToggleButton x:Name="IdentifyToggle" Content="Light up this fan" Padding="10,4" Click="IdentifyToggle_Click" Margin="0,0,6,0"/>
+                            <Button Content="Save fan layout" Click="SaveChain_Click"/>
+                        </StackPanel>
+
+                        <TextBlock Text="Fine-tune positions" Style="{StaticResource Heading}"/>
+                        <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                                   Text="X: 0 = rear, 1 = front. Y: 0 = top, 1 = bottom. The preview updates when you click Apply."/>
+                        <ComboBox x:Name="GroupDeviceBox" Margin="0,6,0,0" SelectionChanged="GroupDeviceBox_SelectionChanged"/>
+                        <DataGrid x:Name="GroupGrid" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column" Height="200" Margin="0,6,0,0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="130"/>
+                                <DataGridTextColumn Header="Start" Binding="{Binding Start}"/>
+                                <DataGridTextColumn Header="Count" Binding="{Binding Count}"/>
+                                <DataGridTextColumn Header="Shape" Binding="{Binding Shape}" IsReadOnly="True"/>
+                                <DataGridTextColumn Header="X" Binding="{Binding X}"/>
+                                <DataGridTextColumn Header="Y" Binding="{Binding Y}"/>
+                                <DataGridTextColumn Header="X2" Binding="{Binding X2}"/>
+                                <DataGridTextColumn Header="Y2" Binding="{Binding Y2}"/>
+                                <DataGridTextColumn Header="RadiusX" Binding="{Binding RadiusX}"/>
+                                <DataGridTextColumn Header="RadiusY" Binding="{Binding RadiusY}"/>
+                                <DataGridTextColumn Header="StartAngle" Binding="{Binding StartAngle}"/>
+                                <DataGridCheckBoxColumn Header="Clockwise" Binding="{Binding Clockwise}"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <Button Content="Apply" Click="ApplyGroups_Click"/>
+                            <Button Content="Reset this device" Click="ResetDevice_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- SETTINGS -->
+            <TabItem Header="Settings">
+                <StackPanel Margin="12">
+                    <CheckBox x:Name="AutostartBox" Content="Start RgbSync when I sign in to Windows" Click="AutostartBox_Click"/>
+                    <CheckBox x:Name="MinimizedBox" Content="Start in the tray (no window)" Click="MinimizedBox_Click"/>
+
+                    <TextBlock Text="Frames per second" Style="{StaticResource Label}"/>
+                    <ComboBox x:Name="FpsBox" SelectionChanged="FpsBox_SelectionChanged" Width="100" HorizontalAlignment="Left"/>
+
+                    <TextBlock Text="Colour when RgbSync closes (#RRGGBB)" Style="{StaticResource Label}"/>
+                    <TextBox x:Name="FallbackBox" Width="100" HorizontalAlignment="Left" LostFocus="FallbackBox_LostFocus"/>
+
+                    <TextBlock Text="OpenRGB" Style="{StaticResource Heading}"/>
+                    <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                               Text="RgbSync needs OpenRGB running in the background with its SDK server on. OpenRGB needs administrator rights for the RAM. The button below adds a Windows task that starts OpenRGB minimised, as administrator, every time you sign in (one UAC prompt now)."/>
+                    <DockPanel Margin="0,8,0,0">
+                        <Button DockPanel.Dock="Right" Content="Browse…" Click="BrowseOpenRgb_Click" Margin="6,0,0,0"/>
+                        <TextBox x:Name="OpenRgbPathBox" LostFocus="OpenRgbPathBox_LostFocus"/>
+                    </DockPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <Button Content="Start OpenRGB at sign-in" Click="CreateOpenRgbTask_Click"/>
+                    </StackPanel>
+
+                    <TextBlock Text="Files" Style="{StaticResource Heading}"/>
+                    <Button Content="Open settings folder" HorizontalAlignment="Left" Click="OpenFolder_Click"/>
+                    <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" Margin="0,16,0,0"/>
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+
+        <!-- PREVIEW -->
+        <Grid Grid.Column="1" Margin="12,0,0,0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="Live preview (side window view: rear on the left, front on the right)" Foreground="{StaticResource Muted}" Margin="0,4,0,6"/>
+            <Border Grid.Row="1" Background="#121315" CornerRadius="6">
+                <Viewbox Stretch="Uniform" Margin="12">
+                    <Canvas x:Name="PreviewCanvas" Width="500" Height="540"/>
+                </Viewbox>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>
