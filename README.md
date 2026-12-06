@@ -1,0 +1,54 @@
+# RgbSync
+
+Synced ARGB effects for my PC (Corsair FRAME 4000D build). RgbSync places every LED on a map of the case
+(RAM, graphics card, motherboard, pump and every fan) and plays one effect across all of them, so a wave
+really flows from the front fans, over the RAM and GPU, to the rear.
+
+It uses [OpenRGB](https://openrgb.org) as the hardware layer and talks to it over the OpenRGB SDK.
+RgbSync never writes to the hardware directly.
+
+## What it does
+
+- **Effects:** static, gradient, wave, rainbow, breathing, colour cycle, fan spin, and your own keyframe patterns.
+- **Live preview** of the whole case while you edit.
+- **Profiles** you can save, switch from the tray, and keep as JSON.
+- **Fan identify step:** daisy-chained fans on an ARGB header light up one at a time so you can tell
+  RgbSync where each one sits.
+- **Tray app** that starts with Windows, reconnects on its own if OpenRGB restarts, and leaves everything
+  on one fallback colour (white by default) when it closes.
+
+## Setup
+
+1. **Remove or disable RGB Fusion** (Gigabyte Control Center can stay for drivers and BIOS updates).
+   Two programs controlling the same lights makes them flicker.
+2. Install **OpenRGB 1.0**. In OpenRGB, open *SDK Server* and click *Start Server* (port 6742).
+3. Download `RgbSync.exe` from the latest successful run under the repository's **Actions** tab
+   (artifact *RgbSync-win-x64*) and put it somewhere permanent, for example `C:\Tools\RgbSync\`.
+4. Start RgbSync. In **Settings**:
+   - tick *Start RgbSync when I sign in to Windows*,
+   - browse to `OpenRGB.exe` and click *Start OpenRGB at sign-in* (one administrator prompt; OpenRGB needs
+     admin rights for the RAM).
+5. In **Setup → Identify fans**, for each ARGB header:
+   - check the LED count (12 per fan, so 3 fans = 36) and click *Set* if it is wrong,
+   - tick *Light up this fan*, step through with ◀ ▶ and choose where each lit fan sits,
+   - click *Save fan layout*.
+6. Pick an effect in **Effects** and save it as a profile.
+
+## Build from source
+
+```
+dotnet test tests/RgbSync.Tests
+dotnet publish src/RgbSync.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+```
+
+The app targets Windows (.NET 8, WPF). The core library and tests run on any OS.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `src/RgbSync.Core` | Colours, effects, case map, OpenRGB backend, render engine, settings storage |
+| `src/RgbSync.App` | Windows tray app and editor (WPF) |
+| `tests/RgbSync.Tests` | Unit tests for the core |
+
+Settings and profiles are stored in `%APPDATA%\RgbSync`.
