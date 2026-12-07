@@ -22,8 +22,8 @@ RgbSync never writes to the hardware directly.
 1. **Remove or disable RGB Fusion** (Gigabyte Control Center can stay for drivers and BIOS updates).
    Two programs controlling the same lights makes them flicker.
 2. Install **OpenRGB 1.0**. In OpenRGB, open *SDK Server* and click *Start Server* (port 6742).
-3. Download `RgbSync.exe` from the latest successful run under the repository's **Actions** tab
-   (artifact *RgbSync-win-x64*) and put it somewhere permanent, for example `C:\Tools\RgbSync\`.
+3. Download `RgbSync.exe` from the newest release on the repository's **Releases** page
+   and put it somewhere permanent, for example `C:\Tools\RgbSync\`.
 4. Start RgbSync. In **Settings**:
    - tick *Start RgbSync when I sign in to Windows*,
    - browse to `OpenRGB.exe` and click *Start OpenRGB at sign-in* (one administrator prompt; OpenRGB needs
@@ -33,6 +33,10 @@ RgbSync never writes to the hardware directly.
    - tick *Light up this fan*, step through with ◀ ▶ and choose where each lit fan sits,
    - click *Save fan layout*.
 6. Pick an effect in **Effects** and save it as a profile.
+
+## Making a release
+
+Push a tag like `v0.1.1`. GitHub Actions builds the app and attaches `RgbSync.exe` to a new release.
 
 ## Build from source
 
