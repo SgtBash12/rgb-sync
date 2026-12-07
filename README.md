@@ -27,8 +27,8 @@ RgbSync never writes to the hardware directly.
 
 ## Safety
 
-- **Soft transitions** (on by default) limit how fast any LED can change, so nothing strobes or flashes faster
-  than about twice a second. Turning them off asks for confirmation.
+- **Transition time** (Settings, default 100 ms) sets how fast a light can go from off to on. Raise it for a
+  softer look, or set it to 0 for instant changes.
 - **OpenRGB stays local:** the setup button adds a Windows Firewall rule that blocks OpenRGB's SDK port from the
   network. RgbSync connects over 127.0.0.1 only.
 - **No hardware writes beyond colours:** RgbSync never saves to the RAM's or board's own memory.

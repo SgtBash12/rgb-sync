@@ -77,8 +77,8 @@ public partial class App : Application
             Brightness = Settings.Brightness,
             Fps = Settings.Fps,
             FallbackColor = Rgb.TryParse(Settings.FallbackColor, out var fb) ? fb : Rgb.White,
-            SafeTransitions = Settings.SafeTransitions,
         };
+        ApplyTransition(Settings.TransitionSeconds);
         Engine.Connected += (_, _) => Dispatcher.BeginInvoke(SaveSettings);
         Engine.StatusChanged += (_, s) => Dispatcher.BeginInvoke(() =>
         {
@@ -153,8 +153,15 @@ public partial class App : Application
         Settings.Brightness = Engine.Brightness;
         Settings.Fps = Engine.Fps;
         Settings.FallbackColor = Engine.FallbackColor.ToHex();
-        Settings.SafeTransitions = Engine.SafeTransitions;
         Engine.ReadLayout(_ => { Store.SaveSettings(Settings); return 0; });
+    }
+
+    public void ApplyTransition(double seconds)
+    {
+        seconds = Math.Clamp(seconds, 0, 1);
+        Settings.TransitionSeconds = seconds;
+        Engine.SafeTransitions = seconds > 0;
+        Engine.MaxChangePerSecond = seconds > 0 ? 255 / seconds : 255;
     }
 
     // ---------- automatic profiles ----------

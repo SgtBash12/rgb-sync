@@ -17,8 +17,11 @@ public sealed class AppSettings
     public string ActiveProfile { get; set; } = "Ocean wave";
     public bool StartMinimized { get; set; } = true;
     public LayoutConfig Layout { get; set; } = new();
-    /// <summary>Photosensitivity safety: soft transitions, no fast flashing. On by default.</summary>
-    public bool SafeTransitions { get; set; } = true;
+    /// <summary>
+    /// Shortest time (seconds) a light takes to go fully from off to on. 0 = instant.
+    /// Small values keep fast effects crisp; larger values make everything softer.
+    /// </summary>
+    public double TransitionSeconds { get; set; } = 0.1;
 
     public bool NightEnabled { get; set; }
     /// <summary>Night dimming start and end, as HH:mm in local time.</summary>

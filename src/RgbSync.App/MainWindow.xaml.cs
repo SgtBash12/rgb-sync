@@ -349,7 +349,8 @@ public partial class MainWindow : Window
         FpsBox.SelectedItem = _app.Engine.Fps;
         FallbackBox.Text = _app.Engine.FallbackColor.ToHex();
         OpenRgbPathBox.Text = _app.Settings.OpenRgbPath;
-        SafeBox.IsChecked = _app.Engine.SafeTransitions;
+        TransitionSlider.Value = _app.Settings.TransitionSeconds;
+        UpdateTransitionLabel();
         NightBox.IsChecked = _app.Settings.NightEnabled;
         NightStartBox.Text = _app.Settings.NightStart;
         NightEndBox.Text = _app.Settings.NightEnd;
@@ -366,18 +367,18 @@ public partial class MainWindow : Window
         BrightnessLabel.Text = $"Brightness: {_app.Engine.Brightness * 100:0}%";
     }
 
-    private void SafeBox_Click(object sender, RoutedEventArgs e)
+    private void Transition_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (SafeBox.IsChecked != true)
-        {
-            var r = MessageBox.Show(this,
-                "Without soft transitions, effects can change instantly and some settings can make the lights flash quickly. " +
-                "Fast flashing can trigger seizures in people with photosensitive epilepsy. Turn soft transitions off?",
-                "RgbSync", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
-            if (r != MessageBoxResult.OK) { SafeBox.IsChecked = true; return; }
-        }
-        _app.Engine.SafeTransitions = SafeBox.IsChecked == true;
+        if (_loading || !IsInitialized) return;
+        _app.ApplyTransition(Math.Round(TransitionSlider.Value, 2));
+        UpdateTransitionLabel();
         _app.SaveSettings();
+    }
+
+    private void UpdateTransitionLabel()
+    {
+        double s = _app.Settings.TransitionSeconds;
+        TransitionLabel.Text = s <= 0 ? "Transition time: instant" : $"Transition time: {s * 1000:0} ms";
     }
 
     private void Night_Changed(object sender, RoutedEventArgs e)

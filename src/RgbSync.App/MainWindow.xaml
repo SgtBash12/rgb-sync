@@ -204,10 +204,11 @@
                     <TextBlock Text="Colour when RgbSync closes (#RRGGBB)" Style="{StaticResource Label}"/>
                     <TextBox x:Name="FallbackBox" Width="100" HorizontalAlignment="Left" LostFocus="FallbackBox_LostFocus"/>
 
-                    <TextBlock Text="Safety" Style="{StaticResource Heading}"/>
-                    <CheckBox x:Name="SafeBox" Content="Soft transitions (recommended)" Click="SafeBox_Click"/>
+                    <TextBlock Text="Transitions" Style="{StaticResource Heading}"/>
+                    <TextBlock x:Name="TransitionLabel" Style="{StaticResource Label}" Margin="0,0,0,3"/>
+                    <Slider x:Name="TransitionSlider" Minimum="0" Maximum="0.5" SmallChange="0.01" LargeChange="0.05" ValueChanged="Transition_Changed"/>
                     <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap"
-                               Text="Limits how fast any light can change, so nothing strobes or flashes faster than about twice a second. This protects against photosensitive reactions and also smooths screen sync."/>
+                               Text="How quickly a light can go from off to fully on. Short is crisp and responsive; longer is softer and calmer."/>
 
                     <TextBlock Text="Night and lock" Style="{StaticResource Heading}"/>
                     <CheckBox x:Name="NightBox" Content="Dim the lights at night" Click="Night_Changed"/>
