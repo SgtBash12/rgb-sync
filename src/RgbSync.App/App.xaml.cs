@@ -239,8 +239,8 @@ public partial class App : Application
         if (!Settings.AutoStartOpenRgb || Engine.IsConnected) return;
         if ((DateTime.Now - _lastOpenRgbStart).TotalSeconds < 60) return;
         _lastOpenRgbStart = DateTime.Now;
-        if (RgbSync.App.Startup.OpenRgbRunning) return;
-        RgbSync.App.Startup.RunOpenRgbTask();
+        if (global::RgbSync.App.Startup.OpenRgbRunning) return;
+        global::RgbSync.App.Startup.RunOpenRgbTask();
     }
 
     // ---------- focus mode ----------
