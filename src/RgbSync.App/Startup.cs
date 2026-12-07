@@ -71,4 +71,35 @@ public static class Startup
             try { File.Delete(path); } catch { }
         }
     }
+
+    /// <summary>
+    /// Starts OpenRGB with its SDK server. Uses the sign-in task when it exists (it already has administrator rights,
+    /// so there is no prompt); otherwise starts OpenRGB.exe directly, which shows one administrator prompt.
+    /// </summary>
+    public static void StartOpenRgb(string openRgbExe)
+    {
+        try
+        {
+            using var task = Process.Start(new ProcessStartInfo("schtasks.exe", $"/Run /TN \"{OpenRgbTaskName}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            if (task != null && task.WaitForExit(5000) && task.ExitCode == 0) return;
+        }
+        catch
+        {
+            // No task yet: fall through and start the program directly.
+        }
+
+        if (!File.Exists(openRgbExe)) throw new FileNotFoundException("OpenRGB.exe was not found. Pick it under Settings → OpenRGB.", openRgbExe);
+        Process.Start(new ProcessStartInfo(openRgbExe, "--server --startminimized")
+        {
+            UseShellExecute = true,
+            Verb = "runas",
+            WorkingDirectory = Path.GetDirectoryName(openRgbExe) ?? "",
+        });
+    }
 }
