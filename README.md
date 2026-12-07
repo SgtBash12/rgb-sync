@@ -12,8 +12,9 @@ RgbSync never writes to the hardware directly.
 - **Effects:** static, gradient, wave, rainbow, breathing, colour cycle, fan spin, and your own keyframe patterns.
 - **Live preview** of the whole case while you edit.
 - **Profiles** you can save, switch from the tray, and keep as JSON.
-- **Fan identify step:** daisy-chained fans on an ARGB header light up one at a time so you can tell
-  RgbSync where each one sits.
+- **Find your fans:** a guided setup walks every ARGB header, lights one fan at a time in white, and you click
+  where it sits in the case picture. No need to know which fan is plugged in where.
+- **Case map:** click a fan, the pump or a strip in the preview and drag it (or use the arrow keys) to adjust.
 - **Screen sync:** the case follows your screen (whole-screen average or mapped by position). The capture is a
   48×27 image kept in memory only, and only while that effect runs.
 - **Monitor mode:** colour follows GPU temperature, GPU load or CPU load (no kernel drivers needed).
@@ -27,7 +28,7 @@ RgbSync never writes to the hardware directly.
 
 ## Safety
 
-- **Transition time** (Settings, default 100 ms) sets how fast a light can go from off to on. Raise it for a
+- **Transition time** (Settings → Transitions, default 100 ms) sets how fast a light can go from off to on. Raise it for a
   softer look, or set it to 0 for instant changes.
 - **OpenRGB stays local:** the setup button adds a Windows Firewall rule that blocks OpenRGB's SDK port from the
   network. RgbSync connects over 127.0.0.1 only.
@@ -45,10 +46,9 @@ RgbSync never writes to the hardware directly.
    - tick *Start RgbSync when I sign in to Windows*,
    - browse to `OpenRGB.exe` and click *Start OpenRGB at sign-in* (one administrator prompt; OpenRGB needs
      admin rights for the RAM).
-5. In **Setup → Identify fans**, for each ARGB header:
-   - check the LED count (12 per fan, so 3 fans = 36) and click *Set* if it is wrong,
-   - tick *Light up this fan*, step through with ◀ ▶ and choose where each lit fan sits,
-   - click *Save fan layout*.
+5. In **Case map → Find your fans**, click *Start*. For each fan that lights up white, click where it is in the
+   picture. Click *Nothing lit up* when a header has no more fans. Use *Fewer/More LEDs* or *Shift* if only part
+   of a fan lights up. The map is saved at the end.
 6. Pick an effect in **Effects** and save it as a profile.
 
 ## Making a release
