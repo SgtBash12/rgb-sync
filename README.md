@@ -36,7 +36,7 @@ RgbSync never writes to the hardware directly.
 
 ## Making a release
 
-Push a tag like `v0.1.1`. GitHub Actions builds the app and attaches `RgbSync.exe` to a new release.
+Publish a new release on GitHub (for example tag `v0.1.1`). GitHub Actions builds the app and attaches `RgbSync.exe` to it.
 
 ## Build from source
 
