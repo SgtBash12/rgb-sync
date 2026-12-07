@@ -28,6 +28,7 @@ public sealed class RgbEngine : IDisposable
     private IEffect _effect;
     private IdentifyTarget? _identify;
     private bool _paused;
+    private bool _blanked;
     private bool _needsRebuild = true;
 
     private IReadOnlyList<RgbDevice> _devices = Array.Empty<RgbDevice>();
@@ -151,8 +152,51 @@ public sealed class RgbEngine : IDisposable
         _thread.Start();
     }
 
-    /// <summary>Stops the loop. When <paramref name="applyFallback"/> is set, every enabled device is left on <see cref="FallbackColor"/>.</summary>
-    public void Stop(bool applyFallback)
+    /// <summary>
+    /// Turns every enabled device off right now and stops sending until <see cref="Unblank"/>.
+    /// Used before sleep, so the board doesn't keep showing the last frame while the PC sleeps.
+    /// </summary>
+    public void Blank()
+    {
+        lock (_lock)
+        {
+            _blanked = true;
+            if (!_backend.IsConnected) return;
+            try { WriteSolid(Rgb.Black); } catch { /* OpenRGB may already be going down */ }
+            _lastSent.Clear();
+        }
+    }
+
+    public void Unblank()
+    {
+        lock (_lock)
+        {
+            _blanked = false;
+            _lastSent.Clear();
+            _needsRebuild = true;
+        }
+    }
+
+    public bool Blanked
+    {
+        get { lock (_lock) return _blanked; }
+    }
+
+    private void WriteSolid(Rgb color)
+    {
+        foreach (var dev in EnabledDevices())
+        {
+            var buf = new Rgb[dev.LedCount];
+            Array.Fill(buf, color);
+            _backend.SetLeds(dev.Index, buf);
+        }
+    }
+
+    /// <summary>
+    /// Stops the loop. When <paramref name="applyFallback"/> is set, every enabled device is left on
+    /// <paramref name="color"/>, or <see cref="FallbackColor"/> when no colour is given.
+    /// </summary>
+    public void Stop(bool applyFallback, Rgb? color = null)
     {
         _running = false;
         _thread?.Join(TimeSpan.FromSeconds(3));
@@ -161,15 +205,7 @@ public sealed class RgbEngine : IDisposable
         {
             try
             {
-                lock (_lock)
-                {
-                    foreach (var dev in EnabledDevices())
-                    {
-                        var buf = new Rgb[dev.LedCount];
-                        Array.Fill(buf, FallbackColor);
-                        _backend.SetLeds(dev.Index, buf);
-                    }
-                }
+                lock (_lock) WriteSolid(color ?? FallbackColor);
             }
             catch { /* best effort on shutdown */ }
         }
@@ -365,6 +401,7 @@ public sealed class RgbEngine : IDisposable
         lock (_lock)
         {
             Render(_clock.Elapsed.TotalSeconds);
+            if (_blanked) return;
             if (_paused)
             {
                 SetStatus("Paused");

@@ -89,8 +89,15 @@ public partial class App : Application
         UpdateInputs();
         Engine.Start();
 
-        // Leave the lights on the fallback colour when Windows signs out or shuts down.
-        SystemEvents.SessionEnding += (_, _) => Dispatcher.Invoke(ExitApp);
+        // Shut down, restart or sign out: turn the lights off. Many boards keep the ARGB headers powered
+        // while the PC is off, so whatever was sent last would otherwise stay lit.
+        SystemEvents.SessionEnding += (_, _) => Dispatcher.Invoke(() => ExitApp(lightsOff: true));
+        // Sleep and hibernate: lights off now, back on when the PC wakes up.
+        SystemEvents.PowerModeChanged += (_, args) =>
+        {
+            if (args.Mode == PowerModes.Suspend) Engine.Blank();
+            else if (args.Mode == PowerModes.Resume) Engine.Unblank();
+        };
         SystemEvents.SessionSwitch += (_, args) => Dispatcher.BeginInvoke(() =>
         {
             if (args.Reason == SessionSwitchReason.SessionLock) _locked = true;
@@ -335,7 +342,9 @@ public partial class App : Application
         _window?.OnPausedChanged();
     }
 
-    public void ExitApp()
+    /// <param name="lightsOff">True when Windows is shutting down, restarting or signing out: leave the lights off
+    /// instead of on the fallback colour.</param>
+    public void ExitApp(bool lightsOff = false)
     {
         if (_exiting) return;
         _exiting = true;
@@ -348,7 +357,7 @@ public partial class App : Application
         Metrics.Dispose();
         // Full brightness for the fallback colour, even if the PC was locked or in night mode.
         Engine.BrightnessFactor = 1;
-        Engine.Stop(applyFallback: true);
+        Engine.Stop(applyFallback: true, lightsOff ? Rgb.Black : null);
         Engine.Dispose();
         if (_tray != null)
         {

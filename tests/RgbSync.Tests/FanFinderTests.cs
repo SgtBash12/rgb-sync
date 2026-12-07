@@ -1,3 +1,5 @@
+using RgbSync.Core.Effects;
+using RgbSync.Core.Engine;
 using RgbSync.Core.Model;
 using Xunit;
 
@@ -119,5 +121,37 @@ public class FanFinderTests
         var groups = layout.Find(board.Name, board.Location)!.Groups;
         Assert.DoesNotContain(groups, g => g.Name == "Old");
         Assert.Equal(new[] { "I/O Cover", "Front fan 1 (top)" }, groups.Select(g => g.Name));
+    }
+}
+
+public class PowerTests
+{
+    [Fact]
+    public void BlankTurnsEverythingOffAndStopsSendingUntilUnblank()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        using var engine = new RgbEngine(pc, new LayoutConfig(), new EffectSettings { Type = EffectType.Static, Colors = new() { "#FFFFFF" } });
+        engine.Start();
+        Thread.Sleep(400);
+        engine.Blank();
+        Assert.All(pc.Sent.Values, buf => Assert.All(buf, c => Assert.Equal(Rgb.Black, c)));
+        int sent = pc.SendCount;
+        Thread.Sleep(300);
+        Assert.Equal(sent, pc.SendCount);
+        engine.Unblank();
+        Thread.Sleep(300);
+        engine.Stop(applyFallback: false);
+        Assert.Contains(pc.Sent.Values, buf => buf.Any(c => c != Rgb.Black));
+    }
+
+    [Fact]
+    public void ShutdownStopLeavesLightsOff()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        using var engine = new RgbEngine(pc, new LayoutConfig(), new EffectSettings { Type = EffectType.Static, Colors = new() { "#FF0000" } });
+        engine.Start();
+        Thread.Sleep(300);
+        engine.Stop(applyFallback: true, Rgb.Black);
+        Assert.All(pc.Sent.Values, buf => Assert.All(buf, c => Assert.Equal(Rgb.Black, c)));
     }
 }

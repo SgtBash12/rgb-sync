@@ -24,7 +24,8 @@ RgbSync never writes to the hardware directly.
 - **Night dimming** on a schedule, and lights off while Windows is locked.
 - **Shortcuts:** Ctrl+Alt+→/← profile, Ctrl+Alt+↑/↓ brightness, Ctrl+Alt+P pause. Brightness presets in the tray.
 - **Tray app** that starts with Windows, reconnects on its own if OpenRGB restarts, and leaves everything
-  on one fallback colour (white by default) when it closes.
+  on one fallback colour (white by default) when you exit it. On shut down, restart, sleep and hibernate the
+  lights are turned off first, because many boards keep the ARGB headers powered while the PC is off.
 
 ## Safety
 
