@@ -9,22 +9,26 @@ public sealed record FanSlot(string Name, double X, double Y, double RadiusX, do
 /// </summary>
 public static class DefaultLayout
 {
+    /// <summary>Bump when the starting positions change, so saved layouts built from older defaults are replaced.</summary>
+    public const int Version = 2;
+
     public const int LedsPerFan = 12;
 
-    // Fans facing the front, top, rear or bottom are seen edge-on through the window, so their ring is squashed on one axis.
+    // Positions measured from a photo of the build through the side window.
+    // Fans facing the front, top, rear or bottom are seen edge-on, so their ring is squashed on one axis.
     public static readonly IReadOnlyList<FanSlot> Slots = new[]
     {
-        new FanSlot("Front fan 1 (top)", 0.94, 0.20, 0.02, 0.11),
-        new FanSlot("Front fan 2 (middle)", 0.94, 0.46, 0.02, 0.11),
-        new FanSlot("Front fan 3 (bottom)", 0.94, 0.72, 0.02, 0.11),
-        new FanSlot("Radiator fan 1 (rear)", 0.28, 0.04, 0.11, 0.02),
-        new FanSlot("Radiator fan 2 (middle)", 0.52, 0.04, 0.11, 0.02),
-        new FanSlot("Radiator fan 3 (front)", 0.76, 0.04, 0.11, 0.02),
-        new FanSlot("Pump head", 0.40, 0.30, 0.045, 0.045),
-        new FanSlot("Rear fan (140 mm)", 0.04, 0.24, 0.02, 0.13),
-        new FanSlot("Shroud fan 1 (rear)", 0.40, 0.92, 0.11, 0.02),
-        new FanSlot("Shroud fan 2 (middle)", 0.60, 0.92, 0.11, 0.02),
-        new FanSlot("Shroud fan 3 (front)", 0.80, 0.92, 0.11, 0.02),
+        new FanSlot("Radiator fan 1 (rear)", 0.20, 0.07, 0.12, 0.02),
+        new FanSlot("Radiator fan 2 (middle)", 0.46, 0.07, 0.12, 0.02),
+        new FanSlot("Radiator fan 3 (front)", 0.72, 0.07, 0.12, 0.02),
+        new FanSlot("Pump head", 0.36, 0.22, 0.065, 0.065),
+        new FanSlot("Rear fan (140 mm)", 0.11, 0.24, 0.03, 0.13),
+        new FanSlot("Shroud fan 1 (rear)", 0.22, 0.63, 0.11, 0.025),
+        new FanSlot("Shroud fan 2 (middle)", 0.45, 0.64, 0.11, 0.025),
+        new FanSlot("Bottom fan (front, below shroud)", 0.73, 0.84, 0.11, 0.025),
+        new FanSlot("Front fan 1 (top)", 0.97, 0.22, 0.02, 0.11),
+        new FanSlot("Front fan 2 (middle)", 0.97, 0.46, 0.02, 0.11),
+        new FanSlot("Front fan 3 (bottom)", 0.97, 0.70, 0.02, 0.11),
     };
 
     public static FanSlot? FindSlot(string name) => Slots.FirstOrDefault(s => s.Name == name);
@@ -61,10 +65,11 @@ public static class DefaultLayout
         {
             case RgbDeviceKind.Ram:
                 // RAM sticks stand upright next to the CPU; LED order assumed top to bottom.
-                dl.Groups.Add(Line($"RAM stick {ramIndex + 1}", 0, dev.LedCount, 0.60 + 0.03 * ramIndex, 0.16, 0.60 + 0.03 * ramIndex, 0.34));
+                dl.Groups.Add(Line($"RAM stick {ramIndex + 1}", 0, dev.LedCount, 0.51 + 0.03 * ramIndex, 0.12, 0.51 + 0.03 * ramIndex, 0.36));
                 break;
             case RgbDeviceKind.Gpu:
-                dl.Groups.Add(Line("Graphics card", 0, dev.LedCount, 0.30, 0.60, 0.70, 0.60));
+                // The AERO card only lights its logo, at the rear end of the card.
+                dl.Groups.Add(Line("Graphics card logo", 0, dev.LedCount, 0.16, 0.52, 0.24, 0.52));
                 break;
             case RgbDeviceKind.Motherboard:
                 foreach (var z in dev.Zones.Where(z => z.LedCount > 0))
@@ -89,15 +94,15 @@ public static class DefaultLayout
     {
         string n = z.Name.ToUpperInvariant();
         if (n.Contains("I/O") || n.Contains("IO"))
-            return Line(z.Name, z.Start, z.LedCount, 0.20, 0.14, 0.20, 0.36);
+            return Line(z.Name, z.Start, z.LedCount, 0.24, 0.13, 0.24, 0.29);
         // ARGB header chains get a rough placement until the fan identify step splits them into fans.
         if (n.EndsWith('1'))
-            return Line(z.Name, z.Start, z.LedCount, 0.20, 0.04, 0.85, 0.04);
+            return Line(z.Name, z.Start, z.LedCount, 0.10, 0.07, 0.84, 0.07);
         if (n.EndsWith('2'))
-            return Line(z.Name, z.Start, z.LedCount, 0.94, 0.10, 0.94, 0.85);
+            return Line(z.Name, z.Start, z.LedCount, 0.97, 0.12, 0.97, 0.80);
         if (n.EndsWith('3'))
-            return Line(z.Name, z.Start, z.LedCount, 0.30, 0.92, 0.90, 0.92);
-        return Line(z.Name, z.Start, z.LedCount, 0.30, 0.40, 0.50, 0.40);
+            return Line(z.Name, z.Start, z.LedCount, 0.12, 0.64, 0.84, 0.84);
+        return Line(z.Name, z.Start, z.LedCount, 0.28, 0.40, 0.40, 0.40);
     }
 
     public static LedGroup Line(string name, int start, int count, double x, double y, double x2, double y2) => new()

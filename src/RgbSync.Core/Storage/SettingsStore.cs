@@ -17,6 +17,8 @@ public sealed class AppSettings
     public string ActiveProfile { get; set; } = "Ocean wave";
     public bool StartMinimized { get; set; } = true;
     public LayoutConfig Layout { get; set; } = new();
+    /// <summary>The <see cref="DefaultLayout.Version"/> the saved layout was built from.</summary>
+    public int LayoutVersion { get; set; }
 }
 
 /// <summary>Stores settings and effect profiles as JSON files, by default in %APPDATA%\RgbSync.</summary>
@@ -45,14 +47,25 @@ public sealed class SettingsStore
         try
         {
             if (File.Exists(SettingsPath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath), Json) ?? new AppSettings();
+                return Upgrade(JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath), Json) ?? new AppSettings());
         }
         catch (JsonException)
         {
             // Keep a copy of the broken file and start fresh rather than crash.
             File.Copy(SettingsPath, SettingsPath + ".broken", overwrite: true);
         }
-        return new AppSettings();
+        return new AppSettings { LayoutVersion = DefaultLayout.Version };
+    }
+
+    /// <summary>Replaces a layout built from older starting positions; it is rebuilt from the new defaults on connect.</summary>
+    private static AppSettings Upgrade(AppSettings s)
+    {
+        if (s.LayoutVersion < DefaultLayout.Version)
+        {
+            s.Layout = new LayoutConfig();
+            s.LayoutVersion = DefaultLayout.Version;
+        }
+        return s;
     }
 
     public void SaveSettings(AppSettings settings) => WriteAtomic(SettingsPath, JsonSerializer.Serialize(settings, Json));

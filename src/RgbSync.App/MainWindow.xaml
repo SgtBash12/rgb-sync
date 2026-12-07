@@ -2,14 +2,15 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="RgbSync" Width="1100" Height="720" MinWidth="900" MinHeight="600"
-        Background="{StaticResource Bg}" WindowStartupLocation="CenterScreen">
+        Background="{StaticResource Bg}" Foreground="{StaticResource Fg}" FontSize="13"
+        WindowStartupLocation="CenterScreen">
     <Grid Margin="12">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="460"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <TabControl Grid.Column="0" Background="{StaticResource Panel}" BorderThickness="0">
+        <TabControl Grid.Column="0">
             <!-- EFFECTS -->
             <TabItem Header="Effects">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -133,7 +134,7 @@
                         <TextBlock Text="This fan is" Style="{StaticResource Label}"/>
                         <ComboBox x:Name="SlotBox" SelectionChanged="SlotBox_SelectionChanged"/>
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <ToggleButton x:Name="IdentifyToggle" Content="Light up this fan" Padding="10,4" Click="IdentifyToggle_Click" Margin="0,0,6,0"/>
+                            <ToggleButton x:Name="IdentifyToggle" Content="Light up this fan" Click="IdentifyToggle_Click"/>
                             <Button Content="Save fan layout" Click="SaveChain_Click"/>
                         </StackPanel>
 

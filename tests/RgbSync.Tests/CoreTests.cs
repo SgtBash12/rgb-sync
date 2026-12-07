@@ -298,6 +298,28 @@ public class StoreTests
         }
     }
 
+    [Fact]
+    public void OldLayoutIsReplacedByNewDefaults()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "rgbsync-test-" + Guid.NewGuid());
+        try
+        {
+            var store = new SettingsStore(dir);
+            var old = new AppSettings { LayoutVersion = 1, Brightness = 0.7 };
+            DefaultLayout.Fill(old.Layout, FakeBackend.ChristiansPc().Devices);
+            store.SaveSettings(old);
+
+            var loaded = store.LoadSettings();
+            Assert.Empty(loaded.Layout.Devices);
+            Assert.Equal(DefaultLayout.Version, loaded.LayoutVersion);
+            Assert.Equal(0.7, loaded.Brightness);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("Night mode", true)]
     [InlineData("", false)]

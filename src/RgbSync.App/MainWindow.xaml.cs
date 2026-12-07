@@ -598,9 +598,9 @@ public partial class MainWindow : Window
         Canvas.SetLeft(outline, MapOffset);
         Canvas.SetTop(outline, MapOffset);
         PreviewCanvas.Children.Add(outline);
-        var board = new Rectangle { Width = MapScale * 0.5, Height = MapScale * 0.62, Stroke = new SolidColorBrush(Color.FromRgb(50, 52, 58)), StrokeThickness = 1, RadiusX = 4, RadiusY = 4 };
-        Canvas.SetLeft(board, MapX(0.12));
-        Canvas.SetTop(board, MapY(0.1));
+        var board = new Rectangle { Width = MapScale * 0.52, Height = MapScale * 0.46, Stroke = new SolidColorBrush(Color.FromRgb(50, 52, 58)), StrokeThickness = 1, RadiusX = 4, RadiusY = 4 };
+        Canvas.SetLeft(board, MapX(0.08));
+        Canvas.SetTop(board, MapY(0.10));
         PreviewCanvas.Children.Add(board);
         AddLabel("REAR", 0.0, 1.0);
         AddLabel("FRONT", 0.86, 1.0);
