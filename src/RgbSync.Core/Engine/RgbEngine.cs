@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using RgbSync.Core.Effects;
 using RgbSync.Core.Hardware;
+using RgbSync.Core.Inputs;
 using RgbSync.Core.Model;
 
 namespace RgbSync.Core.Engine;
@@ -35,12 +36,42 @@ public sealed class RgbEngine : IDisposable
     private readonly Dictionary<int, Rgb[]> _lastSent = new();
     private readonly Dictionary<int, long> _lastSentAt = new();
 
-    public RgbEngine(IRgbBackend backend, LayoutConfig layout, EffectSettings effect)
+    private readonly Dictionary<int, Rgb[]> _output = new();
+    private double _lastRenderT = double.NaN;
+    private (Rgb Color, int Pulses, double Start)? _flash;
+
+    public RgbEngine(IRgbBackend backend, LayoutConfig layout, EffectSettings effect, EffectInputs? inputs = null)
     {
         _backend = backend;
         _layout = layout;
-        _effect = EffectFactory.Create(effect);
+        Inputs = inputs ?? EffectInputs.None;
+        _effect = EffectFactory.Create(effect, Inputs);
     }
+
+    /// <summary>Live inputs (screen, temperatures) for effects that use them.</summary>
+    public EffectInputs Inputs { get; }
+
+    /// <summary>
+    /// Extra brightness factor (0..1) set by the night schedule or when the PC is locked.
+    /// Multiplied with <see cref="Brightness"/>.
+    /// </summary>
+    public double BrightnessFactor { get; set; } = 1.0;
+
+    /// <summary>
+    /// Photosensitivity safety: when on, no LED can change by more than <see cref="MaxChangePerSecond"/> per second,
+    /// so a full off-to-on swing takes at least about 0.3 s and flashing stays under 2 per second.
+    /// </summary>
+    public bool SafeTransitions { get; set; } = true;
+    public double MaxChangePerSecond { get; set; } = 850;
+
+    /// <summary>Pulses the whole case in <paramref name="color"/> a few times (for alerts such as "render done").</summary>
+    public void Flash(Rgb color, int pulses = 3)
+    {
+        lock (_lock) _flash = (color, Math.Clamp(pulses, 1, 10), _clock.Elapsed.TotalSeconds);
+    }
+
+    /// <summary>Length of one alert pulse in seconds.</summary>
+    public const double FlashPulseSeconds = 1.2;
 
     /// <summary>Master brightness, 0..1.</summary>
     public double Brightness { get; set; } = 1.0;
@@ -67,7 +98,7 @@ public sealed class RgbEngine : IDisposable
 
     public void SetEffect(EffectSettings settings)
     {
-        var effect = EffectFactory.Create(settings);
+        var effect = EffectFactory.Create(settings, Inputs);
         lock (_lock) _effect = effect;
     }
 
@@ -225,6 +256,7 @@ public sealed class RgbEngine : IDisposable
     {
         _points = LayoutBuilder.Build(_devices, _layout);
         _frame.Clear();
+        _output.Clear();
         foreach (var dev in EnabledDevices())
         {
             _frame[dev.Index] = new Rgb[dev.LedCount];
@@ -253,16 +285,79 @@ public sealed class RgbEngine : IDisposable
         }
         else
         {
-            double bright = Math.Clamp(Brightness, 0, 1);
+            if (_effect is IFrameEffect fe) fe.BeginFrame(t);
+            double bright = Math.Clamp(Brightness, 0, 1) * Math.Clamp(BrightnessFactor, 0, 1);
+
+            // Alert pulses blend over the effect: soft sine pulses, never a hard flash.
+            Rgb flashColor = Rgb.Black;
+            double flashWeight = 0;
+            if (_flash is { } f)
+            {
+                double ft = t - f.Start;
+                if (ft >= f.Pulses * FlashPulseSeconds || ft < 0) _flash = null;
+                else
+                {
+                    double phase = ft % FlashPulseSeconds / FlashPulseSeconds;
+                    flashWeight = Math.Pow(Math.Sin(phase * Math.PI), 2);
+                    flashColor = f.Color;
+                }
+            }
+
             for (int i = 0; i < _points.Count; i++)
             {
                 var p = _points[i];
-                var c = _effect.Evaluate(p, t).Scale(bright);
+                var c = _effect.Evaluate(p, t);
+                if (flashWeight > 0) c = Rgb.Lerp(c, flashColor, flashWeight);
+                c = c.Scale(bright);
                 colors[i] = c;
                 if (_frame.TryGetValue(p.Device, out var buf) && p.Led < buf.Length) buf[p.Led] = c;
             }
         }
+
+        LimitChanges(t);
+        // Preview shows what the hardware gets.
+        for (int i = 0; i < _points.Count; i++)
+        {
+            var p = _points[i];
+            if (_frame.TryGetValue(p.Device, out var buf) && p.Led < buf.Length) colors[i] = buf[p.Led];
+        }
         LastFrame = new PreviewFrame(_points, colors);
+    }
+
+    /// <summary>Applies the photosensitivity limit: each LED moves towards its target by at most a fixed amount per second.</summary>
+    private void LimitChanges(double t)
+    {
+        double dt = double.IsNaN(_lastRenderT) ? 0 : Math.Clamp(t - _lastRenderT, 0, 1);
+        _lastRenderT = t;
+        foreach (var (index, buf) in _frame)
+        {
+            if (!_output.TryGetValue(index, out var prev) || prev.Length != buf.Length)
+            {
+                _output[index] = (Rgb[])buf.Clone();
+                continue;
+            }
+            if (!SafeTransitions)
+            {
+                Array.Copy(buf, prev, buf.Length);
+                continue;
+            }
+            int step = Math.Max(1, (int)Math.Round(MaxChangePerSecond * dt));
+            for (int i = 0; i < buf.Length; i++)
+            {
+                var a = prev[i];
+                var b = buf[i];
+                prev[i] = new Rgb(Step(a.R, b.R, step), Step(a.G, b.G, step), Step(a.B, b.B, step));
+                buf[i] = prev[i];
+            }
+        }
+    }
+
+    private static byte Step(byte from, byte to, int max)
+    {
+        int d = to - from;
+        if (d > max) d = max;
+        else if (d < -max) d = -max;
+        return (byte)(from + d);
     }
 
     private void RenderAndSend()

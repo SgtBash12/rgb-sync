@@ -82,6 +82,31 @@
                             <Slider x:Name="LoopSlider" Minimum="0" Maximum="20" SmallChange="0.1" LargeChange="1" ValueChanged="Setting_Changed"/>
                         </StackPanel>
 
+                        <StackPanel x:Name="ScreenPanel">
+                            <TextBlock Text="Screen sync" Style="{StaticResource Heading}"/>
+                            <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                                       Text="Reads a tiny 48×27 copy of your main screen about 20 times a second. It stays in memory only and is never saved or sent anywhere. Capture only runs while this effect is active."/>
+                            <TextBlock Text="Mode" Style="{StaticResource Label}"/>
+                            <ComboBox x:Name="ScreenModeBox" SelectionChanged="Setting_Changed"/>
+                            <TextBlock x:Name="SmoothingLabel" Style="{StaticResource Label}"/>
+                            <Slider x:Name="SmoothingSlider" Minimum="0" Maximum="0.95" SmallChange="0.01" LargeChange="0.1" ValueChanged="Setting_Changed"/>
+                            <TextBlock x:Name="SaturationLabel" Style="{StaticResource Label}"/>
+                            <Slider x:Name="SaturationSlider" Minimum="0.5" Maximum="2.5" SmallChange="0.05" LargeChange="0.25" ValueChanged="Setting_Changed"/>
+                        </StackPanel>
+
+                        <StackPanel x:Name="MonitorPanel">
+                            <TextBlock Text="Monitor" Style="{StaticResource Heading}"/>
+                            <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                                       Text="The case shows the first colour at the low value and the last colour at the high value. GPU readings come from the NVIDIA driver (nvidia-smi); CPU temperature is not read because Windows needs an extra kernel driver for it."/>
+                            <TextBlock Text="Follow" Style="{StaticResource Label}"/>
+                            <ComboBox x:Name="MetricBox" SelectionChanged="Setting_Changed"/>
+                            <TextBlock x:Name="MetricMinLabel" Style="{StaticResource Label}"/>
+                            <Slider x:Name="MetricMinSlider" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" ValueChanged="Setting_Changed"/>
+                            <TextBlock x:Name="MetricMaxLabel" Style="{StaticResource Label}"/>
+                            <Slider x:Name="MetricMaxSlider" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" ValueChanged="Setting_Changed"/>
+                            <TextBlock x:Name="MetricNowText" Foreground="{StaticResource Muted}" Margin="0,6,0,0"/>
+                        </StackPanel>
+
                         <TextBlock Text="Overall" Style="{StaticResource Heading}"/>
                         <TextBlock x:Name="BrightnessLabel" Style="{StaticResource Label}" Margin="0,0,0,3"/>
                         <Slider x:Name="BrightnessSlider" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" ValueChanged="Brightness_Changed"/>
@@ -168,6 +193,7 @@
 
             <!-- SETTINGS -->
             <TabItem Header="Settings">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="12">
                     <CheckBox x:Name="AutostartBox" Content="Start RgbSync when I sign in to Windows" Click="AutostartBox_Click"/>
                     <CheckBox x:Name="MinimizedBox" Content="Start in the tray (no window)" Click="MinimizedBox_Click"/>
@@ -178,21 +204,71 @@
                     <TextBlock Text="Colour when RgbSync closes (#RRGGBB)" Style="{StaticResource Label}"/>
                     <TextBox x:Name="FallbackBox" Width="100" HorizontalAlignment="Left" LostFocus="FallbackBox_LostFocus"/>
 
+                    <TextBlock Text="Safety" Style="{StaticResource Heading}"/>
+                    <CheckBox x:Name="SafeBox" Content="Soft transitions (recommended)" Click="SafeBox_Click"/>
+                    <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                               Text="Limits how fast any light can change, so nothing strobes or flashes faster than about twice a second. This protects against photosensitive reactions and also smooths screen sync."/>
+
+                    <TextBlock Text="Night and lock" Style="{StaticResource Heading}"/>
+                    <CheckBox x:Name="NightBox" Content="Dim the lights at night" Click="Night_Changed"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="From " VerticalAlignment="Center"/>
+                        <TextBox x:Name="NightStartBox" Width="60" LostFocus="Night_Changed"/>
+                        <TextBlock Text="  to " VerticalAlignment="Center"/>
+                        <TextBox x:Name="NightEndBox" Width="60" LostFocus="Night_Changed"/>
+                        <TextBlock Text="  (HH:mm)" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock x:Name="NightLevelLabel" Style="{StaticResource Label}"/>
+                    <Slider x:Name="NightLevelSlider" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1" ValueChanged="NightLevel_Changed"/>
+                    <CheckBox x:Name="LockBox" Content="Turn the lights off while the PC is locked (Win+L)" Click="Night_Changed" Margin="0,8,0,0"/>
+
+                    <TextBlock Text="Automatic profiles" Style="{StaticResource Heading}"/>
+                    <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                               Text="While one of these programs is in front, RgbSync uses its profile. Switching away brings your normal profile back. Program is the name in Task Manager's Details tab, without .exe."/>
+                    <DataGrid x:Name="AutoGrid" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True"
+                              HeadersVisibility="Column" Height="130" Margin="0,6,0,0">
+                        <DataGrid.Columns>
+                            <DataGridCheckBoxColumn Header="On" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="40"/>
+                            <DataGridTextColumn Header="Program" Binding="{Binding Program}" Width="*"/>
+                            <DataGridComboBoxColumn x:Name="AutoProfileColumn" Header="Profile" SelectedItemBinding="{Binding Profile}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button Content="Save rules" Click="SaveAutoRules_Click"/>
+                    </StackPanel>
+
+                    <TextBlock Text="Alerts" Style="{StaticResource Heading}"/>
+                    <CheckBox x:Name="AlertsBox" Content="Pulse the case when a Blender render finishes (green) or is cancelled (red)" Click="AlertsBox_Click"/>
+                    <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                               Text="Needs the small RgbSync add-on in Blender. Click below, then in Blender: Edit → Preferences → Add-ons → Install from disk, pick the file and tick it."/>
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <Button Content="Get Blender add-on" Click="BlenderAddon_Click"/>
+                        <Button Content="Test green" Click="TestAlert_Click" Tag="done"/>
+                        <Button Content="Test red" Click="TestAlert_Click" Tag="failed"/>
+                    </StackPanel>
+
+                    <TextBlock Text="Keyboard shortcuts" Style="{StaticResource Heading}"/>
+                    <CheckBox x:Name="HotkeysBox" Content="Use shortcuts (work in any program)" Click="HotkeysBox_Click"/>
+                    <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap"
+                               Text="Ctrl+Alt+→ / ← next or previous profile · Ctrl+Alt+↑ / ↓ brightness · Ctrl+Alt+P pause"/>
+                    <TextBlock x:Name="HotkeyStatusText" Foreground="{StaticResource Muted}" Margin="0,4,0,0"/>
+
                     <TextBlock Text="OpenRGB" Style="{StaticResource Heading}"/>
                     <TextBlock Foreground="{StaticResource Muted}" TextWrapping="Wrap"
-                               Text="RgbSync needs OpenRGB running in the background with its SDK server on. OpenRGB needs administrator rights for the RAM. The button below adds a Windows task that starts OpenRGB minimised, as administrator, every time you sign in (one UAC prompt now)."/>
+                               Text="RgbSync needs OpenRGB running in the background with its SDK server on, and OpenRGB needs administrator rights for the RAM. The button below (one administrator prompt) adds a Windows task that starts OpenRGB minimised at sign-in, and a firewall rule that blocks OpenRGB's port from the network so only this PC can control the lights."/>
                     <DockPanel Margin="0,8,0,0">
                         <Button DockPanel.Dock="Right" Content="Browse…" Click="BrowseOpenRgb_Click" Margin="6,0,0,0"/>
                         <TextBox x:Name="OpenRgbPathBox" LostFocus="OpenRgbPathBox_LostFocus"/>
                     </DockPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button Content="Start OpenRGB at sign-in" Click="CreateOpenRgbTask_Click"/>
+                        <Button Content="Start OpenRGB at sign-in and block it from the network" Click="CreateOpenRgbTask_Click"/>
                     </StackPanel>
 
                     <TextBlock Text="Files" Style="{StaticResource Heading}"/>
                     <Button Content="Open settings folder" HorizontalAlignment="Left" Click="OpenFolder_Click"/>
-                    <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" Margin="0,16,0,0"/>
+                    <TextBlock x:Name="VersionText" Foreground="{StaticResource Muted}" Margin="0,16,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
 

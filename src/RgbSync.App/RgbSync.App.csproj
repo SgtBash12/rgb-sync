@@ -10,10 +10,11 @@
     <AssemblyName>RgbSync</AssemblyName>
     <RootNamespace>RgbSync.App</RootNamespace>
     <ApplicationIcon>Assets\RgbSync.ico</ApplicationIcon>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\RgbSync.Core\RgbSync.Core.csproj" />
     <Resource Include="Assets\RgbSync.ico" />
+    <Resource Include="..\..\extras\blender\rgbsync_render_alert.py" Link="Assets\rgbsync_render_alert.py" />
   </ItemGroup>
 </Project>

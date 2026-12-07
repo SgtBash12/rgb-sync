@@ -17,8 +17,61 @@ public sealed class AppSettings
     public string ActiveProfile { get; set; } = "Ocean wave";
     public bool StartMinimized { get; set; } = true;
     public LayoutConfig Layout { get; set; } = new();
+    /// <summary>Photosensitivity safety: soft transitions, no fast flashing. On by default.</summary>
+    public bool SafeTransitions { get; set; } = true;
+
+    public bool NightEnabled { get; set; }
+    /// <summary>Night dimming start and end, as HH:mm in local time.</summary>
+    public string NightStart { get; set; } = "23:00";
+    public string NightEnd { get; set; } = "07:00";
+    public double NightBrightness { get; set; } = 0.15;
+    /// <summary>Lights fade out while Windows is locked (Win+L) and come back on unlock.</summary>
+    public bool OffWhenLocked { get; set; } = true;
+
+    /// <summary>Switch profile automatically while a program is in front.</summary>
+    public List<AutoProfileRule> AutoProfiles { get; set; } = new()
+    {
+        new() { Program = "SLDWORKS", Profile = "Arctic white", Enabled = false },
+        new() { Program = "blender", Profile = "Ocean wave", Enabled = false },
+    };
+
+    /// <summary>React to signals such as the Blender add-on's "render done".</summary>
+    public bool AlertsEnabled { get; set; } = true;
+    public bool HotkeysEnabled { get; set; } = true;
+
     /// <summary>The <see cref="DefaultLayout.Version"/> the saved layout was built from.</summary>
     public int LayoutVersion { get; set; }
+}
+
+public sealed class AutoProfileRule
+{
+    /// <summary>Program name without ".exe", for example SLDWORKS or blender.</summary>
+    public string Program { get; set; } = "";
+    public string Profile { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+}
+
+public static class Schedule
+{
+    /// <summary>True when <paramref name="now"/> is inside the night window (which may cross midnight).</summary>
+    public static bool IsNight(TimeOnly now, string start, string end)
+    {
+        if (!TimeOnly.TryParse(start, System.Globalization.CultureInfo.InvariantCulture, out var s)
+            || !TimeOnly.TryParse(end, System.Globalization.CultureInfo.InvariantCulture, out var e))
+            return false;
+        if (s == e) return false;
+        return s < e ? now >= s && now < e : now >= s || now < e;
+    }
+
+    /// <summary>Finds the profile for a program name (case-insensitive, ".exe" optional).</summary>
+    public static string? ProfileFor(IEnumerable<AutoProfileRule> rules, string? program)
+    {
+        if (string.IsNullOrWhiteSpace(program)) return null;
+        static string Norm(string n) => n.Trim().EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n.Trim()[..^4] : n.Trim();
+        var p = Norm(program);
+        return rules.FirstOrDefault(r => r.Enabled && !string.IsNullOrWhiteSpace(r.Program)
+            && string.Equals(Norm(r.Program), p, StringComparison.OrdinalIgnoreCase))?.Profile;
+    }
 }
 
 /// <summary>Stores settings and effect profiles as JSON files, by default in %APPDATA%\RgbSync.</summary>
@@ -111,10 +164,20 @@ public sealed class SettingsStore
         return Path.Combine(ProfilesFolder, name + ".json");
     }
 
+    /// <summary>Adds built-in profiles that are missing (for example ones added in a newer version). Never overwrites.</summary>
     private void EnsureBuiltInProfiles()
     {
-        if (Directory.EnumerateFiles(ProfilesFolder, "*.json").Any()) return;
-        foreach (var (name, effect) in BuiltInProfiles.All) SaveProfile(name, effect);
+        var marker = Path.Combine(Folder, "builtins.txt");
+        var known = File.Exists(marker) ? File.ReadAllLines(marker).ToHashSet() : new HashSet<string>();
+        bool changed = false;
+        foreach (var (name, effect) in BuiltInProfiles.All)
+        {
+            if (known.Contains(name)) continue; // added before; the user may have deleted it on purpose
+            if (!File.Exists(ProfilePath(name))) SaveProfile(name, effect);
+            known.Add(name);
+            changed = true;
+        }
+        if (changed) File.WriteAllLines(marker, known.OrderBy(n => n));
     }
 
     private static void WriteAtomic(string path, string content)
@@ -134,6 +197,12 @@ public static class BuiltInProfiles
         ["Arctic white"] = new() { Type = EffectType.Static, Colors = new() { "#FFFFFF" } },
         ["Calm breathing"] = new() { Type = EffectType.Breathing, Colors = new() { "#00A0FF", "#FFFFFF" }, Speed = 0.12 },
         ["Fan spin"] = new() { Type = EffectType.Spin, Colors = new() { "#00E0FF", "#8000FF" }, Speed = 0.8, TailLength = 0.6 },
+        ["Screen sync"] = new() { Type = EffectType.Screen, ScreenMode = ScreenMode.Map, Smoothing = 0.75, Saturation = 1.4 },
+        ["GPU temperature"] = new()
+        {
+            Type = EffectType.Monitor, Metric = RgbSync.Core.Inputs.MetricKind.GpuTemperature, MetricMin = 35, MetricMax = 80,
+            Colors = new() { "#0050FF", "#00FFA0", "#FFA000", "#FF0000" },
+        },
         ["Sunset"] = new() { Type = EffectType.Gradient, Colors = new() { "#FF3000", "#FF0070", "#6000FF" }, Direction = 90 },
         ["Day cycle"] = new()
         {

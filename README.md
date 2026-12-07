@@ -14,8 +14,25 @@ RgbSync never writes to the hardware directly.
 - **Profiles** you can save, switch from the tray, and keep as JSON.
 - **Fan identify step:** daisy-chained fans on an ARGB header light up one at a time so you can tell
   RgbSync where each one sits.
+- **Screen sync:** the case follows your screen (whole-screen average or mapped by position). The capture is a
+  48×27 image kept in memory only, and only while that effect runs.
+- **Monitor mode:** colour follows GPU temperature, GPU load or CPU load (no kernel drivers needed).
+- **Automatic profiles:** for example calm white while SolidWorks is in front, something livelier in Blender.
+- **Render alerts:** with the included Blender add-on (`extras/blender`), the case pulses green when a render
+  finishes and red when it is cancelled.
+- **Night dimming** on a schedule, and lights off while Windows is locked.
+- **Shortcuts:** Ctrl+Alt+→/← profile, Ctrl+Alt+↑/↓ brightness, Ctrl+Alt+P pause. Brightness presets in the tray.
 - **Tray app** that starts with Windows, reconnects on its own if OpenRGB restarts, and leaves everything
   on one fallback colour (white by default) when it closes.
+
+## Safety
+
+- **Soft transitions** (on by default) limit how fast any LED can change, so nothing strobes or flashes faster
+  than about twice a second. Turning them off asks for confirmation.
+- **OpenRGB stays local:** the setup button adds a Windows Firewall rule that blocks OpenRGB's SDK port from the
+  network. RgbSync connects over 127.0.0.1 only.
+- **No hardware writes beyond colours:** RgbSync never saves to the RAM's or board's own memory.
+- **Privacy:** screen capture and readings never leave the PC and are never saved.
 
 ## Setup
 

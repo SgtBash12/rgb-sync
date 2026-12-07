@@ -10,6 +10,18 @@ public enum EffectType
     ColorCycle,
     Spin,
     Keyframes,
+    /// <summary>Follows the colours on the screen.</summary>
+    Screen,
+    /// <summary>Colour follows GPU temperature, GPU load or CPU load.</summary>
+    Monitor,
+}
+
+public enum ScreenMode
+{
+    /// <summary>The whole case shows the screen's average colour.</summary>
+    Average,
+    /// <summary>Each LED shows the part of the screen at the same spot (rear = left edge, front = right edge).</summary>
+    Map,
 }
 
 /// <summary>One step of a keyframe pattern: at <see cref="Time"/> seconds, the case shows <see cref="Colors"/> as a gradient.</summary>
@@ -37,6 +49,18 @@ public sealed class EffectSettings
     public List<Keyframe> Keyframes { get; set; } = new();
     public double LoopBlend { get; set; } = 1.0;
 
+    public ScreenMode ScreenMode { get; set; } = ScreenMode.Map;
+    /// <summary>0 = follow the screen instantly, 0.95 = very slow and calm.</summary>
+    public double Smoothing { get; set; } = 0.7;
+    /// <summary>1 = true colours, 2 = much more vivid.</summary>
+    public double Saturation { get; set; } = 1.3;
+
+    public RgbSync.Core.Inputs.MetricKind Metric { get; set; } = RgbSync.Core.Inputs.MetricKind.GpuTemperature;
+    /// <summary>Value that shows the first colour (°C or %).</summary>
+    public double MetricMin { get; set; } = 35;
+    /// <summary>Value that shows the last colour (°C or %).</summary>
+    public double MetricMax { get; set; } = 80;
+
     public EffectSettings Clone() => new()
     {
         Type = Type,
@@ -46,6 +70,12 @@ public sealed class EffectSettings
         Direction = Direction,
         TailLength = TailLength,
         LoopBlend = LoopBlend,
+        ScreenMode = ScreenMode,
+        Smoothing = Smoothing,
+        Saturation = Saturation,
+        Metric = Metric,
+        MetricMin = MetricMin,
+        MetricMax = MetricMax,
         Keyframes = Keyframes.Select(k => new Keyframe { Time = k.Time, Colors = new List<string>(k.Colors) }).ToList(),
     };
 }

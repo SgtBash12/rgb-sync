@@ -1,3 +1,4 @@
+using RgbSync.Core.Inputs;
 using RgbSync.Core.Model;
 
 namespace RgbSync.Core.Effects;
@@ -8,10 +9,17 @@ public interface IEffect
     Rgb Evaluate(in LedPoint p, double t);
 }
 
+/// <summary>Effects that read live input take one snapshot per frame, before any LED is evaluated.</summary>
+public interface IFrameEffect : IEffect
+{
+    void BeginFrame(double t);
+}
+
 public static class EffectFactory
 {
-    public static IEffect Create(EffectSettings s)
+    public static IEffect Create(EffectSettings s, EffectInputs? inputs = null)
     {
+        inputs ??= EffectInputs.None;
         var colors = ParseColors(s.Colors);
         return s.Type switch
         {
@@ -23,6 +31,9 @@ public static class EffectFactory
             EffectType.ColorCycle => new ColorCycleEffect(colors, s.Speed),
             EffectType.Spin => new SpinEffect(colors, s.Speed, s.TailLength, s.Direction, s.Scale),
             EffectType.Keyframes => new KeyframeEffect(s.Keyframes, s.Direction, s.Scale, s.LoopBlend),
+            EffectType.Screen => new ScreenEffect(inputs.Screen, s.ScreenMode, s.Smoothing, s.Saturation),
+            EffectType.Monitor => new MonitorEffect(inputs.Metrics, s.Metric, s.MetricMin, s.MetricMax,
+                colors.Count > 0 ? colors : new List<Rgb> { new(0, 80, 255), new(0, 255, 120), new(255, 160, 0), new(255, 0, 0) }),
             _ => new StaticEffect(Rgb.White),
         };
     }
@@ -149,4 +160,94 @@ public sealed class KeyframeEffect : IEffect
         }
         return Palette.Sample(_frames[^1].Colors, pos, wrap: _scale > 1);
     }
+}
+
+/// <summary>
+/// Follows the screen. The captured frame is smoothed over time so fast scenes do not make the case busy.
+/// </summary>
+public sealed class ScreenEffect(IScreenSource? source, ScreenMode mode, double smoothing, double saturation) : IFrameEffect
+{
+    private double[]? _smooth;
+    private int _w, _h;
+    private double _lastT = double.NaN;
+    private Rgb _average;
+
+    public void BeginFrame(double t)
+    {
+        var frame = source?.Latest;
+        if (frame is null) return;
+        if (_smooth is null || _w != frame.Width || _h != frame.Height)
+        {
+            _w = frame.Width;
+            _h = frame.Height;
+            _smooth = new double[_w * _h * 3];
+            for (int i = 0; i < frame.Pixels.Length; i++)
+            {
+                _smooth[i * 3] = frame.Pixels[i].R;
+                _smooth[i * 3 + 1] = frame.Pixels[i].G;
+                _smooth[i * 3 + 2] = frame.Pixels[i].B;
+            }
+        }
+        else
+        {
+            // Smoothing is defined per 1/30 s so it feels the same at any frame rate.
+            double dt = double.IsNaN(_lastT) ? 1.0 / 30 : Math.Clamp(t - _lastT, 0, 0.5);
+            double keep = Math.Pow(Math.Clamp(smoothing, 0, 0.98), dt * 30);
+            for (int i = 0; i < frame.Pixels.Length; i++)
+            {
+                var px = frame.Pixels[i];
+                _smooth[i * 3] = _smooth[i * 3] * keep + px.R * (1 - keep);
+                _smooth[i * 3 + 1] = _smooth[i * 3 + 1] * keep + px.G * (1 - keep);
+                _smooth[i * 3 + 2] = _smooth[i * 3 + 2] * keep + px.B * (1 - keep);
+            }
+        }
+        _lastT = t;
+
+        double r = 0, g = 0, b = 0;
+        int n = _w * _h;
+        for (int i = 0; i < n; i++) { r += _smooth[i * 3]; g += _smooth[i * 3 + 1]; b += _smooth[i * 3 + 2]; }
+        _average = Saturate(r / n, g / n, b / n);
+    }
+
+    public Rgb Evaluate(in LedPoint p, double t)
+    {
+        if (_smooth is null) return Rgb.Black;
+        if (mode == ScreenMode.Average) return _average;
+        int ix = Math.Clamp((int)(p.X * _w), 0, _w - 1);
+        int iy = Math.Clamp((int)(p.Y * _h), 0, _h - 1);
+        int i = (iy * _w + ix) * 3;
+        return Saturate(_smooth[i], _smooth[i + 1], _smooth[i + 2]);
+    }
+
+    private Rgb Saturate(double r, double g, double b)
+    {
+        double grey = (r + g + b) / 3;
+        double s = Math.Clamp(saturation, 0, 3);
+        static byte C(double v) => (byte)Math.Clamp(Math.Round(v), 0, 255);
+        return new Rgb(C(grey + (r - grey) * s), C(grey + (g - grey) * s), C(grey + (b - grey) * s));
+    }
+}
+
+/// <summary>The whole case shows a colour for a live value, for example GPU temperature from cool blue to hot red.</summary>
+public sealed class MonitorEffect(IMetricSource? source, MetricKind metric, double min, double max, IReadOnlyList<Rgb> colors) : IFrameEffect
+{
+    private Rgb _color = colors.Count > 0 ? colors[0] : Rgb.White;
+
+    /// <summary>Position in the palette for the latest value, 0..1, or null when the value is unavailable.</summary>
+    public double? Level { get; private set; }
+
+    public void BeginFrame(double t)
+    {
+        var v = source?.Read(metric);
+        if (v is null)
+        {
+            Level = null;
+            return;
+        }
+        double span = Math.Max(1e-6, max - min);
+        Level = Math.Clamp((v.Value - min) / span, 0, 1);
+        _color = Palette.Sample(colors, Level.Value, wrap: false);
+    }
+
+    public Rgb Evaluate(in LedPoint p, double t) => _color;
 }

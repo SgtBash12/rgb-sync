@@ -30,24 +30,45 @@ public static class Startup
         else key.DeleteValue(ValueName, throwOnMissingValue: false);
     }
 
+    public const string FirewallRuleName = "Block OpenRGB SDK from network (RgbSync)";
+
     /// <summary>
-    /// Creates a Task Scheduler task that starts OpenRGB as administrator (needed for the RAM's SMBus access)
-    /// with its SDK server on, minimised, at sign-in. Shows one UAC prompt.
+    /// With one UAC prompt:
+    /// 1. creates a Task Scheduler task that starts OpenRGB as administrator (needed for the RAM's SMBus access)
+    ///    with its SDK server on, minimised, at sign-in;
+    /// 2. adds a Windows Firewall rule that blocks the SDK port (6742) from the network, so only programs on this
+    ///    PC can control the lights. Local connections (127.0.0.1) are not affected by the firewall.
     /// </summary>
-    public static bool CreateOpenRgbTask(string openRgbExe)
+    public static bool CreateOpenRgbTask(string openRgbExe, int port = 6742)
     {
-        if (!File.Exists(openRgbExe)) throw new FileNotFoundException("OpenRGB.exe not found.", openRgbExe);
-        // Small delay so USB devices are ready before OpenRGB scans.
-        string args = $"/Create /F /TN \"{OpenRgbTaskName}\" /SC ONLOGON /DELAY 0000:15 /RL HIGHEST " +
-                      $"/TR \"\\\"{openRgbExe}\\\" --server --startminimized\"";
-        var psi = new ProcessStartInfo("schtasks.exe", args)
+        if (!File.Exists(openRgbExe)) throw new FileNotFoundException("OpenRGB.exe not found. Use Browse to pick it first.", openRgbExe);
+        if (openRgbExe.Contains('"') || openRgbExe.Contains('%')) throw new ArgumentException("The OpenRGB path contains characters that are not supported.");
+
+        string script = string.Join("\r\n",
+            "@echo off",
+            $"schtasks /Create /F /TN \"{OpenRgbTaskName}\" /SC ONLOGON /DELAY 0000:15 /RL HIGHEST /TR \"\\\"{openRgbExe}\\\" --server --startminimized\"",
+            "if errorlevel 1 exit /b 1",
+            $"netsh advfirewall firewall delete rule name=\"{FirewallRuleName}\" >nul 2>&1",
+            $"netsh advfirewall firewall add rule name=\"{FirewallRuleName}\" dir=in action=block protocol=TCP localport={port} remoteip=any",
+            "if errorlevel 1 exit /b 2",
+            "exit /b 0");
+        var path = Path.Combine(Path.GetTempPath(), "rgbsync-openrgb-setup.cmd");
+        File.WriteAllText(path, script);
+        try
         {
-            UseShellExecute = true,
-            Verb = "runas",
-            WindowStyle = ProcessWindowStyle.Hidden,
-        };
-        using var p = Process.Start(psi);
-        p?.WaitForExit(15000);
-        return p?.ExitCode == 0;
+            var psi = new ProcessStartInfo("cmd.exe", $"/c \"\"{path}\"\"")
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden,
+            };
+            using var p = Process.Start(psi);
+            p?.WaitForExit(20000);
+            return p?.ExitCode == 0;
+        }
+        finally
+        {
+            try { File.Delete(path); } catch { }
+        }
     }
 }

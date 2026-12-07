@@ -1,11 +1,15 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Input;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using RgbSync.Core.Effects;
 using RgbSync.Core.Engine;
 using RgbSync.Core.Hardware;
+using RgbSync.Core.Inputs;
 using RgbSync.Core.Model;
 using RgbSync.Core.Storage;
 using Forms = System.Windows.Forms;
@@ -21,12 +25,26 @@ public partial class App : Application
     private MainWindow? _window;
     private bool _exiting;
 
+    private Hotkeys? _hotkeys;
+    private DispatcherTimer? _scheduleTimer;
+    private DispatcherTimer? _focusTimer;
+    private FileSystemWatcher? _signals;
+    private DateTime _lastSignal = DateTime.MinValue;
+    private bool _locked;
+    private string? _autoProfile;
+
     public bool IsExiting => _exiting;
 
     public SettingsStore Store { get; } = new();
     public AppSettings Settings { get; private set; } = new();
     public RgbEngine Engine { get; private set; } = null!;
     public EffectSettings CurrentEffect { get; private set; } = new();
+    public ScreenCapture Screen { get; } = new();
+    public SystemMetrics Metrics { get; } = new();
+
+    /// <summary>Profile chosen automatically because a program is in front, or null.</summary>
+    public string? AutoProfile => _autoProfile;
+    public string HotkeyStatus { get; private set; } = "";
 
     public static new App Current => (App)Application.Current;
 
@@ -53,11 +71,13 @@ public partial class App : Application
             Settings.ActiveProfile = Store.ListProfiles().First();
         CurrentEffect = Store.LoadProfile(Settings.ActiveProfile);
 
-        Engine = new RgbEngine(new OpenRgbBackend(Settings.OpenRgbHost, Settings.OpenRgbPort), Settings.Layout, CurrentEffect)
+        var inputs = new EffectInputs { Screen = Screen, Metrics = Metrics };
+        Engine = new RgbEngine(new OpenRgbBackend(Settings.OpenRgbHost, Settings.OpenRgbPort), Settings.Layout, CurrentEffect, inputs)
         {
             Brightness = Settings.Brightness,
             Fps = Settings.Fps,
             FallbackColor = Rgb.TryParse(Settings.FallbackColor, out var fb) ? fb : Rgb.White,
+            SafeTransitions = Settings.SafeTransitions,
         };
         Engine.Connected += (_, _) => Dispatcher.BeginInvoke(SaveSettings);
         Engine.StatusChanged += (_, s) => Dispatcher.BeginInvoke(() =>
@@ -66,27 +86,66 @@ public partial class App : Application
         });
 
         CreateTray();
+        UpdateInputs();
         Engine.Start();
 
         // Leave the lights on the fallback colour when Windows signs out or shuts down.
         SystemEvents.SessionEnding += (_, _) => Dispatcher.Invoke(ExitApp);
+        SystemEvents.SessionSwitch += (_, args) => Dispatcher.BeginInvoke(() =>
+        {
+            if (args.Reason == SessionSwitchReason.SessionLock) _locked = true;
+            else if (args.Reason == SessionSwitchReason.SessionUnlock) _locked = false;
+            UpdateBrightnessFactor();
+        });
+
+        _scheduleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _scheduleTimer.Tick += (_, _) => UpdateBrightnessFactor();
+        _scheduleTimer.Start();
+        UpdateBrightnessFactor();
+
+        _focusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        _focusTimer.Tick += (_, _) => CheckForegroundProgram();
+        _focusTimer.Start();
+
+        StartSignalWatcher();
+        ApplyHotkeys();
 
         bool minimized = e.Args.Contains("--minimized") && Settings.StartMinimized;
         if (!minimized) ShowWindow();
     }
 
+    // ---------- effects and profiles ----------
+
     public void ApplyEffect(EffectSettings effect)
     {
         CurrentEffect = effect;
         Engine.SetEffect(effect);
+        UpdateInputs();
+    }
+
+    /// <summary>Screen capture and system readings only run while an effect needs them.</summary>
+    private void UpdateInputs()
+    {
+        if (CurrentEffect.Type == EffectType.Screen) Screen.Start(); else Screen.Stop();
+        if (CurrentEffect.Type == EffectType.Monitor) Metrics.Start(); else Metrics.Stop();
     }
 
     public void LoadProfile(string name)
     {
+        _autoProfile = null;
         Settings.ActiveProfile = name;
         ApplyEffect(Store.LoadProfile(name));
         SaveSettings();
         _window?.OnProfileLoadedElsewhere();
+    }
+
+    public void StepProfile(int direction)
+    {
+        var all = Store.ListProfiles().ToList();
+        if (all.Count == 0) return;
+        int i = all.IndexOf(Settings.ActiveProfile);
+        LoadProfile(all[((i + direction) % all.Count + all.Count) % all.Count]);
+        _tray?.ShowBalloonTip(1500, "RgbSync", Settings.ActiveProfile, Forms.ToolTipIcon.None);
     }
 
     public void SaveSettings()
@@ -94,8 +153,117 @@ public partial class App : Application
         Settings.Brightness = Engine.Brightness;
         Settings.Fps = Engine.Fps;
         Settings.FallbackColor = Engine.FallbackColor.ToHex();
+        Settings.SafeTransitions = Engine.SafeTransitions;
         Engine.ReadLayout(_ => { Store.SaveSettings(Settings); return 0; });
     }
+
+    // ---------- automatic profiles ----------
+
+    private void CheckForegroundProgram()
+    {
+        if (Engine.Paused) return;
+        var program = ForegroundApp.Current();
+        if (program is null || string.Equals(program, "RgbSync", StringComparison.OrdinalIgnoreCase)) return;
+        var wanted = Schedule.ProfileFor(Settings.AutoProfiles, program);
+        if (wanted != null && !Store.ListProfiles().Contains(wanted)) wanted = null;
+        if (wanted == _autoProfile) return;
+
+        _autoProfile = wanted;
+        // Switch without changing the saved active profile, so leaving the program brings it back.
+        var effect = wanted != null ? Store.LoadProfile(wanted) : Store.LoadProfile(Settings.ActiveProfile);
+        CurrentEffect = effect;
+        Engine.SetEffect(effect);
+        UpdateInputs();
+    }
+
+    // ---------- night schedule and lock ----------
+
+    public void UpdateBrightnessFactor()
+    {
+        double factor = 1.0;
+        if (Settings.NightEnabled && Schedule.IsNight(TimeOnly.FromDateTime(DateTime.Now), Settings.NightStart, Settings.NightEnd))
+            factor = Math.Clamp(Settings.NightBrightness, 0, 1);
+        if (_locked && Settings.OffWhenLocked) factor = 0;
+        Engine.BrightnessFactor = factor;
+    }
+
+    // ---------- alerts ----------
+
+    public string SignalsFolder => Path.Combine(Store.Folder, "signals");
+
+    private void StartSignalWatcher()
+    {
+        Directory.CreateDirectory(SignalsFolder);
+        foreach (var f in Directory.GetFiles(SignalsFolder)) TryDelete(f); // ignore stale signals from before start
+        _signals = new FileSystemWatcher(SignalsFolder) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite };
+        FileSystemEventHandler handler = (_, ev) => Dispatcher.BeginInvoke(() => OnSignal(ev.FullPath));
+        _signals.Created += handler;
+        _signals.Changed += handler;
+        _signals.EnableRaisingEvents = true;
+    }
+
+    private void OnSignal(string path)
+    {
+        var name = Path.GetFileName(path).ToLowerInvariant();
+        TryDelete(path);
+        if (!Settings.AlertsEnabled || (DateTime.Now - _lastSignal).TotalSeconds < 2) return;
+        _lastSignal = DateTime.Now;
+        if (name == "render-done") Engine.Flash(new Rgb(0, 255, 90), 3);
+        else if (name == "render-failed") Engine.Flash(new Rgb(255, 30, 0), 3);
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { File.Delete(path); } catch { /* the writer may still hold it; it is replaced next time */ }
+    }
+
+    /// <summary>Copies the Blender add-on next to the settings and returns its path.</summary>
+    public string ExportBlenderAddon()
+    {
+        var folder = Path.Combine(Store.Folder, "blender");
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, "rgbsync_render_alert.py");
+        using var res = GetResourceStream(new Uri("pack://application:,,,/Assets/rgbsync_render_alert.py")).Stream;
+        using var file = File.Create(path);
+        res.CopyTo(file);
+        return path;
+    }
+
+    // ---------- hotkeys ----------
+
+    public void ApplyHotkeys()
+    {
+        _hotkeys ??= new Hotkeys();
+        _hotkeys.UnregisterAll();
+        if (!Settings.HotkeysEnabled)
+        {
+            HotkeyStatus = "Shortcuts are off.";
+            return;
+        }
+        const uint mods = Hotkeys.Ctrl | Hotkeys.Alt;
+        var failed = new System.Collections.Generic.List<string>();
+        void Reg(Key key, string label, Action action)
+        {
+            if (!_hotkeys!.Register(mods, key, action)) failed.Add(label);
+        }
+        Reg(Key.Right, "Ctrl+Alt+→", () => StepProfile(1));
+        Reg(Key.Left, "Ctrl+Alt+←", () => StepProfile(-1));
+        Reg(Key.Up, "Ctrl+Alt+↑", () => SetBrightness(Engine.Brightness + 0.1));
+        Reg(Key.Down, "Ctrl+Alt+↓", () => SetBrightness(Engine.Brightness - 0.1));
+        Reg(Key.P, "Ctrl+Alt+P", () => SetPaused(!Engine.Paused));
+        HotkeyStatus = failed.Count == 0
+            ? "All shortcuts are active."
+            : "Used by another program, so not active: " + string.Join(", ", failed);
+    }
+
+    public void SetBrightness(double value)
+    {
+        Engine.Brightness = Math.Round(Math.Clamp(value, 0, 1), 2);
+        SaveSettings();
+        _window?.OnBrightnessChangedElsewhere();
+    }
+
+    // ---------- window and tray ----------
 
     public void RefreshProfilesMenu()
     {
@@ -127,6 +295,13 @@ public partial class App : Application
         menu.Items.Add("Open RgbSync", null, (_, _) => ShowWindow());
         _profilesMenu = new Forms.ToolStripMenuItem("Profiles");
         menu.Items.Add(_profilesMenu);
+        var brightness = new Forms.ToolStripMenuItem("Brightness");
+        foreach (var pct in new[] { 100, 75, 50, 25, 10 })
+        {
+            int p = pct;
+            brightness.DropDownItems.Add($"{p}%", null, (_, _) => SetBrightness(p / 100.0));
+        }
+        menu.Items.Add(brightness);
         _pauseItem = new Forms.ToolStripMenuItem("Pause lighting");
         _pauseItem.Click += (_, _) => SetPaused(!Engine.Paused);
         menu.Items.Add(_pauseItem);
@@ -158,6 +333,14 @@ public partial class App : Application
         if (_exiting) return;
         _exiting = true;
         try { SaveSettings(); } catch { /* never block exit */ }
+        _scheduleTimer?.Stop();
+        _focusTimer?.Stop();
+        _signals?.Dispose();
+        _hotkeys?.Dispose();
+        Screen.Dispose();
+        Metrics.Dispose();
+        // Full brightness for the fallback colour, even if the PC was locked or in night mode.
+        Engine.BrightnessFactor = 1;
         Engine.Stop(applyFallback: true);
         Engine.Dispose();
         if (_tray != null)

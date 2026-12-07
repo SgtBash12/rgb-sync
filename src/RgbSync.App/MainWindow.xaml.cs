@@ -12,6 +12,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using RgbSync.Core.Effects;
 using RgbSync.Core.Engine;
+using RgbSync.Core.Inputs;
 using RgbSync.Core.Model;
 using RgbSync.Core.Storage;
 using Forms = System.Windows.Forms;
@@ -26,6 +27,7 @@ public partial class MainWindow : Window
     private readonly App _app = App.Current;
     private readonly DispatcherTimer _previewTimer;
     private readonly ObservableCollection<KeyframeRow> _keyframes = new();
+    private readonly ObservableCollection<AutoProfileRule> _autoRules = new();
     private readonly List<Ellipse> _dots = new();
     private IReadOnlyList<LedPoint>? _drawnPoints;
     private bool _loading;
@@ -42,6 +44,9 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         TypeBox.ItemsSource = Enum.GetValues<EffectType>();
+        ScreenModeBox.ItemsSource = Enum.GetValues<ScreenMode>();
+        MetricBox.ItemsSource = Enum.GetValues<MetricKind>();
+        AutoGrid.ItemsSource = _autoRules;
         FpsBox.ItemsSource = new[] { 15, 20, 30, 45, 60 };
         SlotBox.ItemsSource = new[] { SkipSlot }.Concat(DefaultLayout.Slots.Select(s => s.Name)).ToList();
         KeyframeGrid.ItemsSource = _keyframes;
@@ -58,7 +63,7 @@ public partial class MainWindow : Window
         StatusText.Text = _app.Engine.Status;
 
         _previewTimer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
-        _previewTimer.Tick += (_, _) => DrawPreview();
+        _previewTimer.Tick += (_, _) => { DrawPreview(); UpdateMetricNow(); };
         _previewTimer.Start();
 
         Closing += MainWindow_Closing;
@@ -104,6 +109,7 @@ public partial class MainWindow : Window
     {
         _loading = true;
         ProfileBox.ItemsSource = _app.Store.ListProfiles();
+        AutoProfileColumn.ItemsSource = _app.Store.ListProfiles();
         ProfileBox.SelectedItem = _app.Settings.ActiveProfile;
         _loading = false;
     }
@@ -184,6 +190,12 @@ public partial class MainWindow : Window
         DirectionSlider.Value = s.Direction;
         TailSlider.Value = s.TailLength;
         LoopSlider.Value = s.LoopBlend;
+        ScreenModeBox.SelectedItem = s.ScreenMode;
+        SmoothingSlider.Value = s.Smoothing;
+        SaturationSlider.Value = s.Saturation;
+        MetricBox.SelectedItem = s.Metric;
+        MetricMinSlider.Value = s.MetricMin;
+        MetricMaxSlider.Value = s.MetricMax;
         _keyframes.Clear();
         foreach (var k in s.Keyframes)
             _keyframes.Add(new KeyframeRow { Time = k.Time, Colors = string.Join(", ", k.Colors) });
@@ -200,6 +212,12 @@ public partial class MainWindow : Window
         Direction = Math.Round(DirectionSlider.Value),
         TailLength = Math.Round(TailSlider.Value, 3),
         LoopBlend = Math.Round(LoopSlider.Value, 2),
+        ScreenMode = ScreenModeBox.SelectedItem is ScreenMode sm ? sm : ScreenMode.Map,
+        Smoothing = Math.Round(SmoothingSlider.Value, 2),
+        Saturation = Math.Round(SaturationSlider.Value, 2),
+        Metric = MetricBox.SelectedItem is MetricKind mk ? mk : MetricKind.GpuTemperature,
+        MetricMin = Math.Round(MetricMinSlider.Value),
+        MetricMax = Math.Round(MetricMaxSlider.Value),
         Keyframes = _keyframes
             .Where(k => k.Time >= 0)
             .Select(k => new Keyframe { Time = k.Time, Colors = SplitColors(k.Colors) })
@@ -237,9 +255,13 @@ public partial class MainWindow : Window
             EffectType.ColorCycle => "The whole case fades through your colours in sync.",
             EffectType.Spin => "A comet spins around every fan and the pump, on top of a slow colour wave.",
             EffectType.Keyframes => "Your own pattern: set colours at points in time and the case blends between them.",
+            EffectType.Screen => "The case follows what is on your main screen.",
+            EffectType.Monitor => "The case colour follows GPU temperature, GPU load or CPU load.",
             _ => "",
         };
-        ColorsPanel.Visibility = Show(t != EffectType.Rainbow && t != EffectType.Keyframes);
+        ColorsPanel.Visibility = Show(t is not (EffectType.Rainbow or EffectType.Keyframes or EffectType.Screen));
+        ScreenPanel.Visibility = Show(t == EffectType.Screen);
+        MonitorPanel.Visibility = Show(t == EffectType.Monitor);
         SpeedPanel.Visibility = Show(t is EffectType.Wave or EffectType.Rainbow or EffectType.Breathing or EffectType.ColorCycle or EffectType.Spin);
         ScalePanel.Visibility = Show(t is EffectType.Gradient or EffectType.Wave or EffectType.Rainbow or EffectType.Spin or EffectType.Keyframes);
         DirectionPanel.Visibility = Show(t is EffectType.Gradient or EffectType.Wave or EffectType.Rainbow or EffectType.Spin or EffectType.Keyframes);
@@ -253,12 +275,34 @@ public partial class MainWindow : Window
         DirectionLabel.Text = $"Direction: {s.Direction:0}° ({DirectionName(s.Direction)})";
         TailLabel.Text = $"Tail length: {s.TailLength * 100:0}% of the ring";
         LoopLabel.Text = $"Blend from last keyframe back to first: {s.LoopBlend:0.0} s";
+        SmoothingLabel.Text = $"Smoothing: {s.Smoothing * 100:0}% (higher is calmer)";
+        SaturationLabel.Text = $"Colour boost: {s.Saturation:0.00}×";
+        string unit = s.Metric == MetricKind.GpuTemperature ? "°C" : "%";
+        MetricMinLabel.Text = $"First colour at: {s.MetricMin:0} {unit}";
+        MetricMaxLabel.Text = $"Last colour at: {s.MetricMax:0} {unit}";
         BrightnessLabel.Text = $"Brightness: {_app.Engine.Brightness * 100:0}%";
 
         Swatches.ItemsSource = s.Colors
             .Select(c => Rgb.TryParse(c, out var rgb) ? new SolidColorBrush(Color.FromRgb(rgb.R, rgb.G, rgb.B)) : null)
             .OfType<SolidColorBrush>()
             .ToList();
+    }
+
+    private void UpdateMetricNow()
+    {
+        if (MonitorPanel.Visibility != Visibility.Visible || MetricBox.SelectedItem is not MetricKind mk) return;
+        var v = _app.Metrics.Read(mk);
+        MetricNowText.Text = v is null
+            ? "Now: no reading yet (for GPU values the NVIDIA driver must be installed)"
+            : $"Now: {v:0} {(mk == MetricKind.GpuTemperature ? "°C" : "%")}";
+    }
+
+    public void OnBrightnessChangedElsewhere()
+    {
+        _loading = true;
+        BrightnessSlider.Value = _app.Engine.Brightness;
+        _loading = false;
+        BrightnessLabel.Text = $"Brightness: {_app.Engine.Brightness * 100:0}%";
     }
 
     private static Visibility Show(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
@@ -305,8 +349,100 @@ public partial class MainWindow : Window
         FpsBox.SelectedItem = _app.Engine.Fps;
         FallbackBox.Text = _app.Engine.FallbackColor.ToHex();
         OpenRgbPathBox.Text = _app.Settings.OpenRgbPath;
+        SafeBox.IsChecked = _app.Engine.SafeTransitions;
+        NightBox.IsChecked = _app.Settings.NightEnabled;
+        NightStartBox.Text = _app.Settings.NightStart;
+        NightEndBox.Text = _app.Settings.NightEnd;
+        NightLevelSlider.Value = _app.Settings.NightBrightness;
+        NightLevelLabel.Text = $"Night brightness: {_app.Settings.NightBrightness * 100:0}%";
+        LockBox.IsChecked = _app.Settings.OffWhenLocked;
+        _autoRules.Clear();
+        foreach (var r in _app.Settings.AutoProfiles)
+            _autoRules.Add(new AutoProfileRule { Program = r.Program, Profile = r.Profile, Enabled = r.Enabled });
+        AlertsBox.IsChecked = _app.Settings.AlertsEnabled;
+        HotkeysBox.IsChecked = _app.Settings.HotkeysEnabled;
+        HotkeyStatusText.Text = _app.HotkeyStatus;
         _loading = false;
         BrightnessLabel.Text = $"Brightness: {_app.Engine.Brightness * 100:0}%";
+    }
+
+    private void SafeBox_Click(object sender, RoutedEventArgs e)
+    {
+        if (SafeBox.IsChecked != true)
+        {
+            var r = MessageBox.Show(this,
+                "Without soft transitions, effects can change instantly and some settings can make the lights flash quickly. " +
+                "Fast flashing can trigger seizures in people with photosensitive epilepsy. Turn soft transitions off?",
+                "RgbSync", MessageBoxButton.OKCancel, MessageBoxImage.Warning);
+            if (r != MessageBoxResult.OK) { SafeBox.IsChecked = true; return; }
+        }
+        _app.Engine.SafeTransitions = SafeBox.IsChecked == true;
+        _app.SaveSettings();
+    }
+
+    private void Night_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _app.Settings.NightEnabled = NightBox.IsChecked == true;
+        _app.Settings.OffWhenLocked = LockBox.IsChecked == true;
+        foreach (var (box, apply) in new (TextBox, Action<string>)[]
+                 {
+                     (NightStartBox, v => _app.Settings.NightStart = v),
+                     (NightEndBox, v => _app.Settings.NightEnd = v),
+                 })
+        {
+            if (TimeOnly.TryParse(box.Text, CultureInfo.InvariantCulture, out var time)) apply(time.ToString("HH:mm", CultureInfo.InvariantCulture));
+        }
+        NightStartBox.Text = _app.Settings.NightStart;
+        NightEndBox.Text = _app.Settings.NightEnd;
+        _app.UpdateBrightnessFactor();
+        _app.SaveSettings();
+    }
+
+    private void NightLevel_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading || !IsInitialized) return;
+        _app.Settings.NightBrightness = Math.Round(NightLevelSlider.Value, 2);
+        NightLevelLabel.Text = $"Night brightness: {_app.Settings.NightBrightness * 100:0}%";
+        _app.UpdateBrightnessFactor();
+        _app.SaveSettings();
+    }
+
+    private void SaveAutoRules_Click(object sender, RoutedEventArgs e)
+    {
+        AutoGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        _app.Settings.AutoProfiles = _autoRules
+            .Where(r => !string.IsNullOrWhiteSpace(r.Program) && !string.IsNullOrWhiteSpace(r.Profile))
+            .Select(r => new AutoProfileRule { Program = r.Program.Trim(), Profile = r.Profile, Enabled = r.Enabled })
+            .ToList();
+        _app.SaveSettings();
+        MessageBox.Show(this, $"Saved {_app.Settings.AutoProfiles.Count} rule(s).", "RgbSync");
+    }
+
+    private void AlertsBox_Click(object sender, RoutedEventArgs e)
+    {
+        _app.Settings.AlertsEnabled = AlertsBox.IsChecked == true;
+        _app.SaveSettings();
+    }
+
+    private void BlenderAddon_Click(object sender, RoutedEventArgs e)
+    {
+        var path = _app.ExportBlenderAddon();
+        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+    }
+
+    private void TestAlert_Click(object sender, RoutedEventArgs e)
+    {
+        var failed = (sender as FrameworkElement)?.Tag as string == "failed";
+        _app.Engine.Flash(failed ? new Rgb(255, 30, 0) : new Rgb(0, 255, 90), 3);
+    }
+
+    private void HotkeysBox_Click(object sender, RoutedEventArgs e)
+    {
+        _app.Settings.HotkeysEnabled = HotkeysBox.IsChecked == true;
+        _app.ApplyHotkeys();
+        HotkeyStatusText.Text = _app.HotkeyStatus;
+        _app.SaveSettings();
     }
 
     private void AutostartBox_Click(object sender, RoutedEventArgs e) => Startup.SetEnabled(AutostartBox.IsChecked == true);
@@ -353,10 +489,10 @@ public partial class MainWindow : Window
     {
         try
         {
-            bool ok = Startup.CreateOpenRgbTask(_app.Settings.OpenRgbPath);
+            bool ok = Startup.CreateOpenRgbTask(_app.Settings.OpenRgbPath, _app.Settings.OpenRgbPort);
             MessageBox.Show(this, ok
-                    ? $"Done. Windows will start OpenRGB at sign-in (task \"{Startup.OpenRgbTaskName}\" in Task Scheduler)."
-                    : "Windows did not create the task. Did you accept the administrator prompt?",
+                    ? $"Done. Windows will start OpenRGB at sign-in (task \"{Startup.OpenRgbTaskName}\"), and the firewall rule \"{Startup.FirewallRuleName}\" keeps other devices on the network away from OpenRGB."
+                    : "Windows did not finish the setup. Did you accept the administrator prompt?",
                 "RgbSync");
         }
         catch (System.ComponentModel.Win32Exception)
