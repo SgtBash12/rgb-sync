@@ -81,10 +81,21 @@ public sealed class OpenRgbBackend(string host = "127.0.0.1", int port = 6742) :
         int start = 0;
         foreach (var z in d.Zones)
         {
-            zones.Add(new RgbZone(z.Index, z.Name, start, (int)z.LedCount, (int)z.LedsMin, (int)z.LedsMax));
+            zones.Add(new RgbZone(z.Index, z.Name, start, (int)z.LedCount, (int)z.LedsMin, (int)z.LedsMax, MapMatrix(z.MatrixMap)));
             start += (int)z.LedCount;
         }
         return new RgbDevice(d.Index, d.Name, d.Location, MapKind(d.Type), d.Leds.Length, zones);
+    }
+
+    private static int[,]? MapMatrix(MatrixMap? map)
+    {
+        if (map?.Matrix is not { } m || map.Height == 0 || map.Width == 0) return null;
+        int h = m.GetLength(0), w = m.GetLength(1);
+        var result = new int[h, w];
+        for (int r = 0; r < h; r++)
+            for (int c = 0; c < w; c++)
+                result[r, c] = m[r, c] == uint.MaxValue ? -1 : (int)m[r, c];
+        return result;
     }
 
     private static RgbDeviceKind MapKind(DeviceType t) => t switch

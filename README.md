@@ -22,7 +22,14 @@ RgbSync never writes to the hardware directly.
 - **Render alerts:** with the included Blender add-on (`extras/blender`), the case pulses green when a render
   finishes and red when it is cancelled.
 - **Night dimming** on a schedule, and lights off while Windows is locked.
-- **Shortcuts:** Ctrl+Alt+→/← profile, Ctrl+Alt+↑/↓ brightness, Ctrl+Alt+P pause. Brightness presets in the tray.
+- **Dim when away:** after 10 minutes (adjustable) without keyboard or mouse input the lights fade down, and they
+  come back as soon as you return. Screen sync never dims.
+- **Focus mode:** Ctrl+Alt+F, the Focus button or the tray menu sets one calm, still white everywhere and pauses
+  effects and automatic profiles.
+- **Keyboard and mouse** (Corsair Strafe MK.2, Razer DeathAdder Elite) join the effects, placed below the case on
+  the map. Keys use OpenRGB's key matrix, so waves sweep across the keyboard. Close Razer Synapse if the mouse stays dark.
+- **OpenRGB starts by itself** in the background whenever it isn't running (through the sign-in task, no prompt).
+- **Shortcuts:** Ctrl+Alt+→/← profile, Ctrl+Alt+↑/↓ brightness, Ctrl+Alt+F focus, Ctrl+Alt+P pause. Brightness presets in the tray.
 - **Tray app** that starts with Windows, reconnects on its own if OpenRGB restarts, and leaves everything
   on one fallback colour (white by default) when you exit it. On shut down, restart, sleep and hibernate the
   lights are turned off first, because many boards keep the ARGB headers powered while the PC is off.

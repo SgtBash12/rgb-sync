@@ -20,6 +20,8 @@
                             VerticalAlignment="Center" ValueChanged="Brightness_Changed"
                             AutomationProperties.Name="Brightness" ToolTip="Ctrl+Alt+↑ / ↓ from any program"/>
                     <TextBlock x:Name="BrightnessText" Width="42" TextAlignment="Right" VerticalAlignment="Center" Margin="4,0,12,0"/>
+                    <ToggleButton x:Name="FocusToggle" Content="Focus" Click="FocusToggle_Click" Margin="0,0,6,0"
+                                  ToolTip="Calm, still white everywhere for concentrated work (Ctrl+Alt+F)"/>
                     <ToggleButton x:Name="PauseToggle" Content="Pause" Click="PauseToggle_Click" Margin="0"
                                   ToolTip="Stop sending colours so other software can control the lights (Ctrl+Alt+P)"/>
                 </StackPanel>
@@ -256,7 +258,7 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="Devices" Style="{StaticResource Heading}"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="Untick a device to leave it out of the effects."/>
+                                <TextBlock Style="{StaticResource Hint}" Text="Untick a device to leave it out of the effects. The keyboard and mouse sit below the case on the map, so effects carry on across the desk. If the mouse stays dark, close Razer Synapse: it holds the mouse the way RGB Fusion held the board."/>
                                 <ItemsControl x:Name="DeviceList" Margin="0,4,0,0" Focusable="False">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -318,6 +320,32 @@
 
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
+                                <TextBlock Text="Dim when I'm away" Style="{StaticResource Heading}"/>
+                                <CheckBox x:Name="IdleBox" Content="Dim the lights when the keyboard and mouse haven't been used for a while" Click="Idle_Changed"/>
+                                <c:ValueSlider x:Name="IdleMinutesSlider" Label="After" Minimum="1" Maximum="60" SmallChange="1" LargeChange="5"
+                                               Default="10" Format="0" Unit=" min"/>
+                                <c:ValueSlider x:Name="IdleLevelSlider" Label="Brightness while away" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1"
+                                               Default="0.1" DisplayScale="100" Format="0" Unit="%"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
+                                           Text="The lights fade down and come straight back when you touch the mouse or keyboard. Screen sync never dims, so films and videos aren't affected."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Focus mode" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="One calm, still colour on everything, with effects and automatic profiles off. Turn it on with the Focus button at the top, Ctrl+Alt+F, or the tray menu. Picking a profile or changing an effect turns it off again."/>
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <Button x:Name="FocusChip" Style="{StaticResource ChipButton}" Width="44" Height="32" Click="FocusChip_Click"
+                                            AutomationProperties.Name="Focus mode colour" ToolTip="Click to change"/>
+                                    <TextBlock x:Name="FocusColorText" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="Automatic profiles" Style="{StaticResource Heading}"/>
                                     <Button Style="{StaticResource HelpButton}" Click="Help_Click" Margin="6,10,0,0"
@@ -357,7 +385,7 @@
                                 <TextBlock Text="Keyboard shortcuts" Style="{StaticResource Heading}"/>
                                 <CheckBox x:Name="HotkeysBox" Content="Use shortcuts (they work in any program)" Click="HotkeysBox_Click"/>
                                 <TextBlock Style="{StaticResource Hint}"
-                                           Text="Ctrl+Alt+→ / ← next or previous profile · Ctrl+Alt+↑ / ↓ brightness · Ctrl+Alt+P pause"/>
+                                           Text="Ctrl+Alt+→ / ← next or previous profile · Ctrl+Alt+↑ / ↓ brightness · Ctrl+Alt+F focus mode · Ctrl+Alt+P pause"/>
                                 <TextBlock x:Name="HotkeyStatusText" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
@@ -393,6 +421,10 @@
                                     <Button DockPanel.Dock="Right" Content="Browse…" Click="BrowseOpenRgb_Click" Margin="6,0,0,0"/>
                                     <TextBox x:Name="OpenRgbPathBox" MinHeight="32" LostFocus="OpenRgbPathBox_LostFocus" AutomationProperties.Name="OpenRGB program path"/>
                                 </DockPanel>
+                                <CheckBox x:Name="AutoOpenRgbBox" Margin="0,10,0,0" Click="AutoOpenRgb_Click"
+                                          Content="Start OpenRGB in the background by itself whenever it isn't running"/>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Uses the Windows task from the button below, so there is no administrator prompt. OpenRGB starts minimised to the tray."/>
                                 <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0"
                                            Text="One click (and one administrator prompt) adds a Windows task that starts OpenRGB minimised at sign-in, and a firewall rule that blocks OpenRGB's port from the network so only this PC can control the lights."/>
                                 <Button Content="Start OpenRGB at sign-in and block it from the network" Click="CreateOpenRgbTask_Click"
@@ -429,7 +461,7 @@
                 <Border x:Name="PreviewBorder" Grid.Row="1" Background="{StaticResource PreviewBg}" CornerRadius="8" Focusable="True"
                         FocusVisualStyle="{StaticResource FocusRing}" KeyDown="Preview_KeyDown" AutomationProperties.Name="Case preview">
                     <Viewbox Stretch="Uniform" Margin="12">
-                        <Canvas x:Name="PreviewCanvas" Width="500" Height="540" Background="Transparent"
+                        <Canvas x:Name="PreviewCanvas" Width="500" Height="560" Background="Transparent"
                                 MouseLeftButtonDown="Preview_MouseDown" MouseMove="Preview_MouseMove" MouseLeftButtonUp="Preview_MouseUp"/>
                     </Viewbox>
                 </Border>

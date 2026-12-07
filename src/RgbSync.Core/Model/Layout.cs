@@ -6,6 +6,8 @@ public enum GroupShape
     Ring,
     /// <summary>LEDs on a straight line from (X,Y) to (X2,Y2).</summary>
     Line,
+    /// <summary>Keyboard keys at their real grid positions (from OpenRGB's key matrix) inside the box (X,Y)–(X2,Y2).</summary>
+    Matrix,
 }
 
 /// <summary>A run of consecutive LEDs on a device that forms one physical part.</summary>

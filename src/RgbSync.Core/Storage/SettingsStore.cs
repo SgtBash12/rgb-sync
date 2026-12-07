@@ -42,6 +42,17 @@ public sealed class AppSettings
     public bool AlertsEnabled { get; set; } = true;
     public bool HotkeysEnabled { get; set; } = true;
 
+    /// <summary>Start OpenRGB (through its sign-in task, no prompt) whenever RgbSync can't reach it.</summary>
+    public bool AutoStartOpenRgb { get; set; } = true;
+
+    /// <summary>Dim the lights after a while without keyboard or mouse input.</summary>
+    public bool IdleEnabled { get; set; } = true;
+    public int IdleMinutes { get; set; } = 10;
+    public double IdleBrightness { get; set; } = 0.1;
+
+    /// <summary>Focus mode: one calm, still colour everywhere, no effects, no automatic profiles.</summary>
+    public string FocusColor { get; set; } = "#FFF1E0";
+
     /// <summary>The <see cref="DefaultLayout.Version"/> the saved layout was built from.</summary>
     public int LayoutVersion { get; set; }
 }
@@ -116,11 +127,17 @@ public sealed class SettingsStore
     /// <summary>Replaces a layout built from older starting positions; it is rebuilt from the new defaults on connect.</summary>
     private static AppSettings Upgrade(AppSettings s)
     {
-        if (s.LayoutVersion < DefaultLayout.Version)
+        if (s.LayoutVersion < 2)
         {
             s.Layout = new LayoutConfig();
-            s.LayoutVersion = DefaultLayout.Version;
         }
+        else if (s.LayoutVersion < 3)
+        {
+            // v0.5: keyboard and mouse join in. Drop only their old (disabled) entries so they are rebuilt;
+            // the fan map from the fan finder stays as it is.
+            s.Layout.Devices.RemoveAll(d => d.Groups.Any(g => g.Name is "Keyboard" or "Mouse"));
+        }
+        s.LayoutVersion = DefaultLayout.Version;
         return s;
     }
 

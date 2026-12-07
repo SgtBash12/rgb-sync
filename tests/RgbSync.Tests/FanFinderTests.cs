@@ -155,3 +155,45 @@ public class PowerTests
         Assert.All(pc.Sent.Values, buf => Assert.All(buf, c => Assert.Equal(Rgb.Black, c)));
     }
 }
+
+public class DeskTests
+{
+    [Fact]
+    public void KeyboardKeysUseTheMatrixPositions()
+    {
+        var m = new int[2, 3] { { 0, 1, -1 }, { 2, -1, 3 } };
+        var kb = new RgbDevice(0, "Corsair Strafe MK.2", "HID", RgbDeviceKind.Keyboard, 4,
+            new[] { new RgbZone(0, "Keyboard", 0, 4, 4, 4, m) });
+        var dl = DefaultLayout.Create(kb);
+        Assert.True(dl.Enabled);
+        var layout = new LayoutConfig();
+        layout.Devices.Add(dl);
+        var pts = LayoutBuilder.Build(new[] { kb }, layout).OrderBy(p => p.Led).ToList();
+        Assert.Equal(4, pts.Count);
+        var g = dl.Groups.Single();
+        Assert.Equal(g.X, pts[0].X, 6);
+        Assert.Equal(g.X2, pts[3].X, 6);
+        Assert.Equal(g.Y, pts[1].Y, 6);
+        Assert.Equal(g.Y2, pts[2].Y, 6);
+        Assert.Equal(pts[0].X, pts[2].X, 6);
+    }
+
+    [Fact]
+    public void IdleFactorFadesInsteadOfJumping()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        pc.Connect();
+        var engine = new RgbEngine(pc, new LayoutConfig(), new EffectSettings { Type = EffectType.Static, Colors = new() { "#FFFFFF" } })
+        { FactorFadeSeconds = 1, SafeTransitions = false };
+        DefaultLayout.Fill(engine.Layout, pc.Devices);
+        typeof(RgbEngine).GetField("_devices", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(engine, pc.Devices);
+        engine.Render(0);
+        engine.BrightnessFactor = 0;
+        engine.Render(0.5);
+        byte half = engine.LastFrame!.Colors[0].R;
+        Assert.InRange(half, 120, 135);
+        engine.Render(1.5);
+        Assert.Equal(0, engine.LastFrame!.Colors[0].R);
+    }
+}

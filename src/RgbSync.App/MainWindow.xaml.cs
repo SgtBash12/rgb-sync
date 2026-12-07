@@ -142,13 +142,16 @@ public partial class MainWindow : Window
         FixButton.Visibility = Show(!connected);
         FixButton.Content = File.Exists(_app.Settings.OpenRgbPath) ? "Start OpenRGB" : "Find OpenRGB…";
         PauseToggle.IsChecked = engine.Paused;
+        FocusToggle.IsChecked = _app.FocusMode;
 
         var parts = new List<string>();
         if (_finder != null) parts.Add("Finding fans: one fan is lit white");
+        else if (_app.FocusMode) parts.Add("Focus mode: calm white, effects off");
         else if (_app.AutoProfile != null) parts.Add($"Profile: {_app.AutoProfile} (automatic, its program is in front)");
         else parts.Add($"Profile: {_app.Settings.ActiveProfile}");
         if (engine.Paused) parts.Add("paused, other software has control");
         else if (engine.BrightnessFactor <= 0) parts.Add("off while the PC is locked");
+        else if (_app.Idle) parts.Add($"dimmed to {engine.BrightnessFactor * 100:0}% while you're away");
         else if (engine.BrightnessFactor < 1) parts.Add($"night dimming to {engine.BrightnessFactor * 100:0}%");
         ModeText.Text = string.Join(" · ", parts);
     }
@@ -185,6 +188,15 @@ public partial class MainWindow : Window
     }
 
     private void PauseToggle_Click(object sender, RoutedEventArgs e) => _app.SetPaused(PauseToggle.IsChecked == true);
+
+    // Focus mode replaces the effect on the lights; unsaved edits stay in the editor and come back when it ends.
+    private void FocusToggle_Click(object sender, RoutedEventArgs e) => _app.SetFocusMode(FocusToggle.IsChecked == true);
+
+    public void OnFocusModeChanged()
+    {
+        UpdateStatusBar();
+        if (!_app.FocusMode && IsDirty) _app.Engine.SetEffect(_current);
+    }
 
     // ---------- shared helpers ----------
 

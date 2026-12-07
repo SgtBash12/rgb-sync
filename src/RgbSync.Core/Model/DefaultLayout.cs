@@ -10,7 +10,7 @@ public sealed record FanSlot(string Name, double X, double Y, double RadiusX, do
 public static class DefaultLayout
 {
     /// <summary>Bump when the starting positions change, so saved layouts built from older defaults are replaced.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     public const int LedsPerFan = 12;
 
@@ -76,12 +76,14 @@ public static class DefaultLayout
                     dl.Groups.Add(MotherboardZone(z));
                 break;
             case RgbDeviceKind.Keyboard:
+                // Desk devices sit in front of the case, drawn below it on the map, so case effects carry on across the desk.
+                foreach (var z in dev.Zones.Where(z => z.LedCount > 0))
+                    dl.Groups.Add(z.Matrix != null
+                        ? new LedGroup { Name = dev.Zones.Count > 1 ? $"Keyboard {z.Name}" : "Keyboard", Start = z.Start, Count = z.LedCount, Shape = GroupShape.Matrix, X = 0.06, Y = 1.05, X2 = 0.72, Y2 = 1.14 }
+                        : Line(dev.Zones.Count > 1 ? $"Keyboard {z.Name}" : "Keyboard", z.Start, z.LedCount, 0.06, 1.10, 0.72, 1.10));
+                break;
             case RgbDeviceKind.Mouse:
-                // Desk devices sit "below" the case on the map. Off by default; turn on in Setup.
-                dl.Enabled = false;
-                dl.Groups.Add(dev.Kind == RgbDeviceKind.Keyboard
-                    ? Line("Keyboard", 0, dev.LedCount, 0.0, 1.05, 0.8, 1.05)
-                    : Line("Mouse", 0, dev.LedCount, 0.9, 1.05, 0.95, 1.05));
+                dl.Groups.Add(Line("Mouse", 0, dev.LedCount, 0.86, 1.12, 0.86, 1.07));
                 break;
             default:
                 dl.Groups.Add(Line(dev.Name, 0, dev.LedCount, 0.3, 0.5, 0.7, 0.5));

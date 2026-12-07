@@ -58,6 +58,11 @@ public sealed class RgbEngine : IDisposable
     /// </summary>
     public double BrightnessFactor { get; set; } = 1.0;
 
+    /// <summary>How long a change of <see cref="BrightnessFactor"/> takes to fade in, in seconds. 0 = at once.</summary>
+    public double FactorFadeSeconds { get; set; }
+    private double _shownFactor = double.NaN;
+    private double _lastFactorT = double.NaN;
+
     /// <summary>
     /// Photosensitivity safety: when on, no LED can change by more than <see cref="MaxChangePerSecond"/> per second,
     /// so a full off-to-on swing takes at least about 0.3 s and flashing stays under 2 per second.
@@ -322,7 +327,7 @@ public sealed class RgbEngine : IDisposable
         else
         {
             if (_effect is IFrameEffect fe) fe.BeginFrame(t);
-            double bright = Math.Clamp(Brightness, 0, 1) * Math.Clamp(BrightnessFactor, 0, 1);
+            double bright = Math.Clamp(Brightness, 0, 1) * ShownFactor(t);
 
             // Alert pulses blend over the effect: soft sine pulses, never a hard flash.
             Rgb flashColor = Rgb.Black;
@@ -358,6 +363,18 @@ public sealed class RgbEngine : IDisposable
             if (_frame.TryGetValue(p.Device, out var buf) && p.Led < buf.Length) colors[i] = buf[p.Led];
         }
         LastFrame = new PreviewFrame(_points, colors);
+    }
+
+    /// <summary>Moves the shown brightness factor towards <see cref="BrightnessFactor"/>, so dimming fades instead of jumping.</summary>
+    private double ShownFactor(double t)
+    {
+        double target = Math.Clamp(BrightnessFactor, 0, 1);
+        double dt = double.IsNaN(_lastFactorT) ? 0 : Math.Clamp(t - _lastFactorT, 0, 1);
+        _lastFactorT = t;
+        if (double.IsNaN(_shownFactor) || FactorFadeSeconds <= 0) return _shownFactor = target;
+        double step = dt / FactorFadeSeconds;
+        _shownFactor += Math.Clamp(target - _shownFactor, -step, step);
+        return _shownFactor;
     }
 
     /// <summary>Applies the photosensitivity limit: each LED moves towards its target by at most a fixed amount per second.</summary>

@@ -29,6 +29,17 @@ public partial class MainWindow
             _app.ApplyTransition(Math.Round(TransitionSlider.Value, 2));
             _app.SaveSettings();
         };
+        IdleMinutesSlider.ValueChanged += (_, _) =>
+        {
+            _app.Settings.IdleMinutes = (int)Math.Round(IdleMinutesSlider.Value);
+            _app.SaveSettings();
+        };
+        IdleLevelSlider.ValueChanged += (_, _) =>
+        {
+            _app.Settings.IdleBrightness = Math.Round(IdleLevelSlider.Value, 2);
+            _app.UpdateBrightnessFactor();
+            _app.SaveSettings();
+        };
         NightLevelSlider.ValueChanged += (_, _) =>
         {
             _app.Settings.NightBrightness = Math.Round(NightLevelSlider.Value, 2);
@@ -49,6 +60,11 @@ public partial class MainWindow
         NightEndBox.Text = _app.Settings.NightEnd;
         NightLevelSlider.Value = _app.Settings.NightBrightness;
         LockBox.IsChecked = _app.Settings.OffWhenLocked;
+        IdleBox.IsChecked = _app.Settings.IdleEnabled;
+        IdleMinutesSlider.Value = _app.Settings.IdleMinutes;
+        IdleLevelSlider.Value = _app.Settings.IdleBrightness;
+        AutoOpenRgbBox.IsChecked = _app.Settings.AutoStartOpenRgb;
+        ShowFocusColor();
         _autoRules.Clear();
         foreach (var r in _app.Settings.AutoProfiles)
             _autoRules.Add(new AutoProfileRule { Program = r.Program, Profile = r.Profile, Enabled = r.Enabled });
@@ -92,6 +108,39 @@ public partial class MainWindow
         _app.SaveSettings();
         int on = _app.Settings.AutoProfiles.Count(r => r.Enabled);
         AutoSavedText.Text = $"Saved. {on} of {_app.Settings.AutoProfiles.Count} rules are on.";
+    }
+
+    private void Idle_Changed(object sender, RoutedEventArgs e)
+    {
+        _app.Settings.IdleEnabled = IdleBox.IsChecked == true;
+        _app.SaveSettings();
+    }
+
+    private void ShowFocusColor()
+    {
+        var c = Rgb.TryParse(_app.Settings.FocusColor, out var fc) ? fc : new Rgb(255, 241, 224);
+        FocusChip.Background = BrushOf(c);
+        FocusColorText.Text = c.ToHex();
+    }
+
+    private void FocusChip_Click(object sender, RoutedEventArgs e)
+    {
+        var now = Rgb.TryParse(_app.Settings.FocusColor, out var fc) ? fc : Rgb.White;
+        if (PickColor(now) is not { } c) return;
+        _app.Settings.FocusColor = c.ToHex();
+        _app.SaveSettings();
+        ShowFocusColor();
+        if (_app.FocusMode)
+        {
+            _app.SetFocusMode(false);
+            _app.SetFocusMode(true);
+        }
+    }
+
+    private void AutoOpenRgb_Click(object sender, RoutedEventArgs e)
+    {
+        _app.Settings.AutoStartOpenRgb = AutoOpenRgbBox.IsChecked == true;
+        _app.SaveSettings();
     }
 
     private void AlertsBox_Click(object sender, RoutedEventArgs e)

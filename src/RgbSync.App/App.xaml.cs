@@ -31,6 +31,10 @@ public partial class App : Application
     private FileSystemWatcher? _signals;
     private DateTime _lastSignal = DateTime.MinValue;
     private bool _locked;
+    private bool _idle;
+    private bool _focus;
+    private DateTime _lastOpenRgbStart = DateTime.MinValue;
+    private Forms.ToolStripMenuItem? _focusItem;
     private string? _autoProfile;
 
     public bool IsExiting => _exiting;
@@ -44,6 +48,10 @@ public partial class App : Application
 
     /// <summary>Profile chosen automatically because a program is in front, or null.</summary>
     public string? AutoProfile => _autoProfile;
+    /// <summary>Focus mode is on: one still colour, no effects.</summary>
+    public bool FocusMode => _focus;
+    /// <summary>The lights are dimmed because nobody has used the PC for a while.</summary>
+    public bool Idle => _idle;
     public string HotkeyStatus { get; private set; } = "";
 
     public static new App Current => (App)Application.Current;
@@ -79,6 +87,7 @@ public partial class App : Application
             FallbackColor = Rgb.TryParse(Settings.FallbackColor, out var fb) ? fb : Rgb.White,
         };
         ApplyTransition(Settings.TransitionSeconds);
+        Engine.FactorFadeSeconds = 1.5;
         Engine.Connected += (_, _) => Dispatcher.BeginInvoke(SaveSettings);
         Engine.StatusChanged += (_, s) => Dispatcher.BeginInvoke(() =>
         {
@@ -111,7 +120,12 @@ public partial class App : Application
         UpdateBrightnessFactor();
 
         _focusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
-        _focusTimer.Tick += (_, _) => CheckForegroundProgram();
+        _focusTimer.Tick += (_, _) =>
+        {
+            CheckForegroundProgram();
+            CheckIdle();
+            EnsureOpenRgb();
+        };
         _focusTimer.Start();
 
         StartSignalWatcher();
@@ -125,6 +139,7 @@ public partial class App : Application
 
     public void ApplyEffect(EffectSettings effect)
     {
+        if (_focus) SetFocusMode(false);
         CurrentEffect = effect;
         Engine.SetEffect(effect);
         UpdateInputs();
@@ -140,6 +155,7 @@ public partial class App : Application
     public void LoadProfile(string name)
     {
         _autoProfile = null;
+        if (_focus) SetFocusMode(false);
         Settings.ActiveProfile = name;
         ApplyEffect(Store.LoadProfile(name));
         SaveSettings();
@@ -175,7 +191,7 @@ public partial class App : Application
 
     private void CheckForegroundProgram()
     {
-        if (Engine.Paused) return;
+        if (Engine.Paused || _focus) return;
         var program = ForegroundApp.Current();
         if (program is null || string.Equals(program, "RgbSync", StringComparison.OrdinalIgnoreCase)) return;
         var wanted = Schedule.ProfileFor(Settings.AutoProfiles, program);
@@ -197,9 +213,60 @@ public partial class App : Application
         double factor = 1.0;
         if (Settings.NightEnabled && Schedule.IsNight(TimeOnly.FromDateTime(DateTime.Now), Settings.NightStart, Settings.NightEnd))
             factor = Math.Clamp(Settings.NightBrightness, 0, 1);
+        if (_idle) factor = Math.Min(factor, Math.Clamp(Settings.IdleBrightness, 0, 1));
         if (_locked && Settings.OffWhenLocked) factor = 0;
         Engine.BrightnessFactor = factor;
     }
+
+    // ---------- idle dimming ----------
+
+    private void CheckIdle()
+    {
+        // Screen sync is for watching things, which means no input for a long time: never dim it.
+        bool idle = Settings.IdleEnabled
+                    && CurrentEffect.Type != EffectType.Screen
+                    && IdleTime.Current >= TimeSpan.FromMinutes(Math.Max(1, Settings.IdleMinutes));
+        if (idle == _idle) return;
+        _idle = idle;
+        UpdateBrightnessFactor();
+    }
+
+    // ---------- OpenRGB auto-start ----------
+
+    /// <summary>When OpenRGB isn't running, start it through its sign-in task (no prompt). At most once a minute.</summary>
+    private void EnsureOpenRgb()
+    {
+        if (!Settings.AutoStartOpenRgb || Engine.IsConnected) return;
+        if ((DateTime.Now - _lastOpenRgbStart).TotalSeconds < 60) return;
+        _lastOpenRgbStart = DateTime.Now;
+        if (Startup.OpenRgbRunning) return;
+        Startup.RunOpenRgbTask();
+    }
+
+    // ---------- focus mode ----------
+
+    public void SetFocusMode(bool on)
+    {
+        if (on == _focus) return;
+        _focus = on;
+        EffectSettings effect;
+        if (on)
+        {
+            effect = new EffectSettings { Type = EffectType.Static, Colors = new() { Rgb.TryParse(Settings.FocusColor, out var c) ? c.ToHex() : "#FFF1E0" } };
+        }
+        else
+        {
+            _autoProfile = null;
+            effect = Store.LoadProfile(Settings.ActiveProfile);
+        }
+        CurrentEffect = effect;
+        Engine.SetEffect(effect);
+        UpdateInputs();
+        if (_focusItem != null) _focusItem.Checked = on;
+        _window?.OnFocusModeChanged();
+    }
+
+    public void ToggleFocusMode() => SetFocusMode(!_focus);
 
     // ---------- alerts ----------
 
@@ -265,6 +332,7 @@ public partial class App : Application
         Reg(Key.Up, "Ctrl+Alt+↑", () => SetBrightness(Engine.Brightness + 0.1));
         Reg(Key.Down, "Ctrl+Alt+↓", () => SetBrightness(Engine.Brightness - 0.1));
         Reg(Key.P, "Ctrl+Alt+P", () => SetPaused(!Engine.Paused));
+        Reg(Key.F, "Ctrl+Alt+F", ToggleFocusMode);
         HotkeyStatus = failed.Count == 0
             ? "All shortcuts are active."
             : "Used by another program, so not active: " + string.Join(", ", failed);
@@ -316,6 +384,9 @@ public partial class App : Application
             brightness.DropDownItems.Add($"{p}%", null, (_, _) => SetBrightness(p / 100.0));
         }
         menu.Items.Add(brightness);
+        _focusItem = new Forms.ToolStripMenuItem("Focus mode (calm white)");
+        _focusItem.Click += (_, _) => ToggleFocusMode();
+        menu.Items.Add(_focusItem);
         _pauseItem = new Forms.ToolStripMenuItem("Pause lighting");
         _pauseItem.Click += (_, _) => SetPaused(!Engine.Paused);
         menu.Items.Add(_pauseItem);

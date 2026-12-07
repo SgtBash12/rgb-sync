@@ -61,12 +61,13 @@ public class LayoutTests
         var layout = new LayoutConfig();
         DefaultLayout.Fill(layout, pc.Devices);
         Assert.Equal(5, layout.Devices.Count);
-        Assert.False(layout.Find("Corsair Strafe MK.2", "HID: usb2")!.Enabled);
+        Assert.True(layout.Find("Corsair Strafe MK.2", "HID: usb2")!.Enabled);
 
         var pts = LayoutBuilder.Build(pc.Devices, layout);
-        // Everything except the keyboard: 10 + 10 + 1 + 133.
-        Assert.Equal(154, pts.Count);
-        Assert.All(pts, p => { Assert.InRange(p.X, 0, 1); Assert.InRange(p.Y, 0, 1); });
+        // 10 + 10 + 1 + 133 in the case, plus 120 keyboard keys below it.
+        Assert.Equal(274, pts.Count);
+        Assert.All(pts.Where(p => !p.Group.StartsWith("Keyboard")), p => { Assert.InRange(p.X, 0, 1); Assert.InRange(p.Y, 0, 1); });
+        Assert.All(pts.Where(p => p.Group.StartsWith("Keyboard")), p => Assert.True(p.Y > 1));
         // The two identical RAM sticks get separate positions.
         var ram = pts.Where(p => p.Group.StartsWith("RAM")).Select(p => p.X).Distinct().Count();
         Assert.Equal(2, ram);
@@ -217,7 +218,7 @@ public class EngineTests
         engine.Stop(applyFallback: false);
 
         Assert.True(pc.Sent.ContainsKey(0) && pc.Sent.ContainsKey(1) && pc.Sent.ContainsKey(2) && pc.Sent.ContainsKey(3));
-        Assert.False(pc.Sent.ContainsKey(4)); // keyboard is off by default
+        Assert.True(pc.Sent.ContainsKey(4)); // keyboard joins in since v0.5
         Assert.All(pc.Sent[3], c => Assert.Equal(new Rgb(0x10, 0x20, 0x30), c));
         Assert.Contains(3, pc.Prepared);
     }
@@ -230,7 +231,7 @@ public class EngineTests
         engine.Start();
         Thread.Sleep(600);
         engine.Stop(applyFallback: false);
-        Assert.InRange(pc.SendCount, 4, 4);
+        Assert.InRange(pc.SendCount, 5, 5); // once per device, keyboard included
     }
 
     [Fact]
