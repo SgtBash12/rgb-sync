@@ -65,5 +65,34 @@ public static class CasePresets
         : s.RadiusY < 0.04 && s.RadiusX >= 0.04 ? SlotFacing.Lying
         : SlotFacing.FacingYou;
 
+    /// <summary>
+    /// After a place was moved, resized or renamed, the fan rings found there follow it.
+    /// Returns how many rings changed.
+    /// </summary>
+    public static int SyncRings(LayoutConfig layout, FanSlot old, FanSlot now)
+    {
+        int n = 0;
+        foreach (var g in layout.Devices.SelectMany(d => d.Groups))
+        {
+            if (g.Shape != GroupShape.Ring || g.Name != old.Name) continue;
+            g.Name = now.Name;
+            g.X = now.X;
+            g.Y = now.Y;
+            g.RadiusX = now.RadiusX;
+            g.RadiusY = now.RadiusY;
+            n++;
+        }
+        return n;
+    }
+
+    /// <summary>A name not used by any place yet: "New fan", "New fan 2", …</summary>
+    public static string FreeName(IEnumerable<FanSlot> slots, string baseName = "New fan")
+    {
+        var used = slots.Select(s => s.Name).ToHashSet();
+        if (!used.Contains(baseName)) return baseName;
+        for (int i = 2; ; i++)
+            if (!used.Contains($"{baseName} {i}")) return $"{baseName} {i}";
+    }
+
     public static int MillimetresOf(FanSlot s) => (int)Math.Round(Math.Max(s.RadiusX, s.RadiusY) * 1100 / 10.0) * 10;
 }

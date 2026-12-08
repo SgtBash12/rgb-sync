@@ -52,7 +52,8 @@
                     <RadioButton x:Name="NavEffects" Style="{StaticResource NavButton}" GroupName="Nav" Content="Effects" IsChecked="True" Checked="Nav_Checked" ToolTip="Alt+1"/>
                     <RadioButton x:Name="NavCase" Style="{StaticResource NavButton}" GroupName="Nav" Content="Case map" Checked="Nav_Checked" ToolTip="Alt+2"/>
                     <RadioButton x:Name="NavAuto" Style="{StaticResource NavButton}" GroupName="Nav" Content="Automation" Checked="Nav_Checked" ToolTip="Alt+3"/>
-                    <RadioButton x:Name="NavSettings" Style="{StaticResource NavButton}" GroupName="Nav" Content="Settings" Checked="Nav_Checked" ToolTip="Alt+4"/>
+                    <RadioButton x:Name="NavHue" Style="{StaticResource NavButton}" GroupName="Nav" Content="Hue lamps" Checked="Nav_Checked" ToolTip="Alt+4"/>
+                    <RadioButton x:Name="NavSettings" Style="{StaticResource NavButton}" GroupName="Nav" Content="Settings" Checked="Nav_Checked" ToolTip="Alt+5"/>
                 </StackPanel>
             </DockPanel>
 
@@ -237,6 +238,53 @@
                 <!-- CASE MAP -->
                 <ScrollViewer x:Name="CasePage" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0" Visibility="Collapsed">
                     <StackPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Your case" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="The places in the picture where fans can sit. Pick the case type closest to yours, then move, resize, rename, add or remove places until the picture matches your PC. Do this before Find your fans."/>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <ComboBox x:Name="CasePresetBox" MinWidth="260" MinHeight="32" Margin="0,0,6,6" AutomationProperties.Name="Case type"/>
+                                    <Button Content="Use this case…" Click="UsePreset_Click" Margin="0,0,6,6"/>
+                                    <Button x:Name="EditPlacesButton" Content="Edit places" Click="EditPlaces_Click" Margin="0,0,6,6"
+                                            ToolTip="Move, resize, rename, add or remove the places in the picture"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="CaseNowText" Style="{StaticResource Hint}"/>
+
+                                <StackPanel x:Name="PlacesEditor" Visibility="Collapsed" Margin="0,8,0,0">
+                                    <TextBlock Style="{StaticResource Hint}"
+                                               Text="Click a place in the picture to select it, then drag it or use the arrow keys (Shift for bigger steps). Fans you already found there move with it. Changes are saved straight away."/>
+                                    <Grid x:Name="PlaceFields" Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="Name" VerticalAlignment="Center" Margin="0,0,10,6"/>
+                                        <TextBox x:Name="PlaceNameBox" Grid.Column="1" MinHeight="30" Margin="0,0,0,6" AutomationProperties.Name="Place name"
+                                                 LostFocus="PlaceName_Commit" KeyDown="PlaceName_KeyDown"/>
+                                        <TextBlock Grid.Row="1" Text="Seen as" VerticalAlignment="Center" Margin="0,0,10,6"/>
+                                        <ComboBox x:Name="PlaceFacingBox" Grid.Row="1" Grid.Column="1" MinHeight="30" Margin="0,0,0,6"
+                                                  AutomationProperties.Name="How the fan is seen" SelectionChanged="PlaceShape_Changed"/>
+                                        <TextBlock Grid.Row="2" Text="Size" VerticalAlignment="Center" Margin="0,0,10,6"/>
+                                        <ComboBox x:Name="PlaceSizeBox" Grid.Row="2" Grid.Column="1" MinHeight="30" Margin="0,0,0,6"
+                                                  AutomationProperties.Name="Fan size" SelectionChanged="PlaceShape_Changed"/>
+                                    </Grid>
+                                    <TextBlock x:Name="PlaceProblemText" Style="{StaticResource Hint}" Visibility="Collapsed"/>
+                                    <WrapPanel Margin="0,4,0,0">
+                                        <Button Content="Add place" Click="AddPlace_Click" Margin="0,0,6,6"/>
+                                        <Button x:Name="RemovePlaceButton" Content="Remove place" Click="RemovePlace_Click" Margin="0,0,6,6" ToolTip="Delete"/>
+                                        <Button x:Name="PlacesUndoButton" Content="Undo" Click="PlacesUndo_Click" IsEnabled="False" Margin="0,0,6,6" ToolTip="Ctrl+Z"/>
+                                        <Button Content="Done" Style="{StaticResource Primary}" Click="EditPlaces_Click" Margin="0,0,6,6" ToolTip="Esc"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="Find your fans" Style="{StaticResource Heading}"/>
@@ -465,6 +513,67 @@
                 </ScrollViewer>
 
                 <!-- SETTINGS -->
+                <!-- HUE -->
+                <ScrollViewer x:Name="HuePage" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0" Visibility="Collapsed">
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Philips Hue Bridge" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Hue lamps can follow the case effects, so the room glows along with the PC. They change softly: each lamp fades to its new colour over a second or two. They go dark when the PC is locked, dim with the night schedule, and keep their colour when the PC shuts down."/>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <TextBox x:Name="HueIpBox" Width="150" MinHeight="30" Margin="0,0,6,6" AutomationProperties.Name="Bridge IP address"
+                                             ToolTip="The bridge's address on your network, for example 192.168.1.20. The Hue app shows it under Settings → My Hue system → Bridge."/>
+                                    <Button Content="Find bridge" Click="HueFind_Click" Margin="0,0,6,6"/>
+                                    <Button x:Name="HuePairButton" Content="Pair" Style="{StaticResource Primary}" Click="HuePair_Click" Margin="0,0,6,6"
+                                            ToolTip="Press the round button on the bridge first, then click Pair within 30 seconds"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="HueStatusText" Style="{StaticResource Hint}" Text="Not paired yet."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="HueLampsCard" Style="{StaticResource Card}" IsEnabled="False">
+                            <StackPanel>
+                                <TextBlock Text="Lamps" Style="{StaticResource Heading}"/>
+                                <CheckBox x:Name="HueEnabledBox" Content="Lamps follow the case effects" Click="HueEnabled_Click" FontWeight="SemiBold"/>
+                                <TextBlock Text="Room or zone" Style="{StaticResource Label}"/>
+                                <WrapPanel>
+                                    <ComboBox x:Name="HueGroupBox" MinWidth="220" MinHeight="32" Margin="0,0,6,6" DisplayMemberPath="Label"
+                                              AutomationProperties.Name="Room or zone" SelectionChanged="HueGroup_Changed"/>
+                                    <Button Content="Reload" Click="HueReload_Click" Margin="0,0,6,6" ToolTip="Ask the bridge again for its rooms, zones and lamps"/>
+                                </WrapPanel>
+                                <ItemsControl x:Name="HueLampList" Margin="0,4,0,0" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="190"/>
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox IsChecked="{Binding Enabled}" Content="{Binding Label}" Click="HueLamp_Click" VerticalAlignment="Center"/>
+                                                <ComboBox Grid.Column="1" ItemsSource="{Binding Places}" SelectedItem="{Binding Place}" MinHeight="30"
+                                                          SelectionChanged="HueLampPlace_Changed" AutomationProperties.Name="{Binding PlaceName}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="HueLampsHint" Style="{StaticResource Hint}"
+                                           Text="Each lamp takes the colour the effect has at its place. You can also drag a lamp's dot on the map. Lamps you don't tick keep doing what they do now."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Look" Style="{StaticResource Heading}"/>
+                                <c:ValueSlider x:Name="HueBrightnessSlider" Label="Lamp brightness" Minimum="0.05" Maximum="1" SmallChange="0.05" LargeChange="0.1" Default="0.6"
+                                               DisplayScale="100" Format="0" Unit="%" Help="How bright the lamps are compared with the effect, so the room isn't brighter than you want."/>
+                                <c:ValueSlider x:Name="HueFadeSlider" Label="Fade time" Minimum="0.5" Maximum="5" SmallChange="0.1" LargeChange="0.5" Default="1.5"
+                                               Format="0.0" Unit="s" Help="How long each lamp takes to fade to its next colour. Longer is calmer. The bridge handles about 10 changes a second, so with many lamps keep this at 1 s or more."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
                 <ScrollViewer x:Name="SettingsPage" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0" Visibility="Collapsed">
                     <StackPanel>
                         <Border Style="{StaticResource Card}">

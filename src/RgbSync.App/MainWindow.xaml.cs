@@ -32,6 +32,8 @@ public partial class MainWindow : Window
         InitEffects();
         InitSettings();
         InitCaseMap();
+        InitCaseEditor();
+        InitHue();
 
         _app.Engine.Connected += Engine_Connected;
 
@@ -42,6 +44,7 @@ public partial class MainWindow : Window
             if (++_tick % 15 == 0)
             {
                 UpdateStatusBar();
+                if (HuePageActive) UpdateHueStatus();
                 if (_tick % 90 == 0) UpdateGuide();
                 UpdateMetricNow();
             }
@@ -99,20 +102,24 @@ public partial class MainWindow : Window
         CasePage.Visibility = Show(NavCase.IsChecked == true);
         AutoPage.Visibility = Show(NavAuto.IsChecked == true);
         SettingsPage.Visibility = Show(NavSettings.IsChecked == true);
+        HuePage.Visibility = Show(HuePageActive);
+        if (!CasePageActive && _editingPlaces) StopEditingPlaces();
+        if (HuePageActive) OnHuePageShown();
         UpdatePreviewTitle();
         ApplySelectionVisual();
     }
 
     private bool CasePageActive => NavCase.IsChecked == true;
+    private bool HuePageActive => NavHue.IsChecked == true;
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var mods = Keyboard.Modifiers;
 
-        if (mods == ModifierKeys.Alt && key is Key.D1 or Key.D2 or Key.D3 or Key.D4)
+        if (mods == ModifierKeys.Alt && key is Key.D1 or Key.D2 or Key.D3 or Key.D4 or Key.D5)
         {
-            (key switch { Key.D1 => NavEffects, Key.D2 => NavCase, Key.D3 => NavAuto, _ => NavSettings }).IsChecked = true;
+            (key switch { Key.D1 => NavEffects, Key.D2 => NavCase, Key.D3 => NavAuto, Key.D4 => NavHue, _ => NavSettings }).IsChecked = true;
             e.Handled = true;
         }
         else if (mods == ModifierKeys.Control && key == Key.S && NavEffects.IsChecked == true)
@@ -123,13 +130,19 @@ public partial class MainWindow : Window
         else if (mods == ModifierKeys.Control && key == Key.Z && Keyboard.FocusedElement is not TextBox)
         {
             if (_finder != null) FinderUndo();
-            else if (CasePageActive) MapUndo();
+            else if (_editingPlaces) PlacesUndo();
+            else if (CasePageActive || HuePageActive) MapUndo();
             else if (NavEffects.IsChecked == true) UndoEffect();
             e.Handled = true;
         }
         else if (key == Key.Escape && _finder != null)
         {
             CancelFinder();
+            e.Handled = true;
+        }
+        else if (key == Key.Escape && _editingPlaces && Keyboard.FocusedElement is not TextBox)
+        {
+            StopEditingPlaces();
             e.Handled = true;
         }
     }

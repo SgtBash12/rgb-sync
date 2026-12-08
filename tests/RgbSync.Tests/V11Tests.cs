@@ -30,6 +30,21 @@ public class CaseLayoutTests
     }
 
     [Fact]
+    public void RingsFollowAMovedAndRenamedPlace()
+    {
+        var old = CasePresets.Make("Top fan", 0.3, 0.05, 120, SlotFacing.Lying);
+        var layout = new LayoutConfig();
+        layout.Devices.Add(new DeviceLayout { Name = "Board", Groups = { DefaultLayout.RingFromSlot(old, 0, 12), new LedGroup { Name = "Top fan", Shape = GroupShape.Line } } });
+        var now = CasePresets.Make("Exhaust", 0.4, 0.1, 140, SlotFacing.FacingYou);
+        Assert.Equal(1, CasePresets.SyncRings(layout, old, now));
+        var ring = layout.Devices[0].Groups[0];
+        Assert.Equal(("Exhaust", 0.4, 0.1), (ring.Name, ring.X, ring.Y));
+        Assert.Equal(now.RadiusY, ring.RadiusY);
+        Assert.Equal("Top fan", layout.Devices[0].Groups[1].Name); // only rings follow
+        Assert.Equal("New fan 2", CasePresets.FreeName(new[] { CasePresets.Make("New fan", 0, 0, 120, SlotFacing.FacingYou) }));
+    }
+
+    [Fact]
     public void FinderUsesCustomPlaces()
     {
         var pc = FakeBackend.ChristiansPc();
