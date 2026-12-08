@@ -320,3 +320,26 @@ public class SmoothTests
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 }
+
+public class ProfileFileTests
+{
+    [Fact]
+    public void ExportThenImportKeepsTheEffect()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "rgbsync-test-" + Guid.NewGuid());
+        try
+        {
+            var store = new RgbSync.Core.Storage.SettingsStore(dir);
+            Assert.Contains("Ice breathing", store.ListProfiles());
+            var file = Path.Combine(dir, "Ice breathing.rgbprofile.json");
+            store.ExportProfile("Ice breathing", file);
+            var (name, effect) = RgbSync.Core.Storage.SettingsStore.ReadProfileFile(file);
+            Assert.Equal("Ice breathing", name);
+            Assert.Equal(EffectType.Breathing, effect.Type);
+            Assert.Equal(5, effect.Colors.Count);
+            File.WriteAllText(Path.Combine(dir, "junk.json"), "not json");
+            Assert.Throws<InvalidDataException>(() => RgbSync.Core.Storage.SettingsStore.ReadProfileFile(Path.Combine(dir, "junk.json")));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+}

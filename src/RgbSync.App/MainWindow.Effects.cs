@@ -180,6 +180,51 @@ public partial class MainWindow
         _app.LoadProfile(_app.Store.ListProfiles().First());
     }
 
+    private const string ProfileFilter = "RgbSync profile|*.rgbprofile.json;*.json";
+
+    private void ExportProfile_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsDirty && MessageBox.Show(this, "The file gets the saved version of this profile, without your unsaved changes. Continue?",
+                "RgbSync", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+        var name = _app.Settings.ActiveProfile;
+        var dlg = new Microsoft.Win32.SaveFileDialog { FileName = name + ".rgbprofile.json", Filter = ProfileFilter };
+        if (dlg.ShowDialog(this) != true) return;
+        _app.Store.ExportProfile(name, dlg.FileName);
+    }
+
+    private void ImportProfile_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Filter = ProfileFilter, Multiselect = true };
+        if (dlg.ShowDialog(this) != true) return;
+        var imported = new List<string>();
+        var failed = new List<string>();
+        foreach (var file in dlg.FileNames)
+        {
+            try
+            {
+                var (name, effect) = SettingsStore.ReadProfileFile(file);
+                if (_app.Store.ProfileExists(name))
+                {
+                    var r = MessageBox.Show(this, $"A profile called \"{name}\" already exists. Replace it?\n\nNo keeps both and names the new one \"{name} (imported)\".",
+                        "RgbSync", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                    if (r == MessageBoxResult.Cancel) continue;
+                    if (r == MessageBoxResult.No) name += " (imported)";
+                }
+                _app.Store.SaveProfile(name, effect);
+                imported.Add(name);
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"Import of {file} failed: {ex.Message}");
+                failed.Add(System.IO.Path.GetFileName(file));
+            }
+        }
+        LoadProfileList();
+        if (failed.Count > 0)
+            MessageBox.Show(this, "These files aren't RgbSync profiles and were skipped:\n" + string.Join("\n", failed), "RgbSync");
+        if (imported.Count == 1 && !IsDirty) _app.LoadProfile(imported[0]);
+    }
+
     private void Undo_Click(object sender, RoutedEventArgs e) => UndoEffect();
 
     private void UndoEffect()

@@ -238,6 +238,37 @@ public sealed class SettingsStore
     public static bool IsValidProfileName(string name) =>
         !string.IsNullOrWhiteSpace(name) && name.IndexOfAny(InvalidNameChars) < 0 && name.Trim() == name;
 
+    public bool ProfileExists(string name) => IsValidProfileName(name) && File.Exists(ProfilePath(name));
+
+    /// <summary>Writes a profile to a file anywhere, for backup or sharing.</summary>
+    public void ExportProfile(string name, string path) =>
+        File.WriteAllText(path, JsonSerializer.Serialize(LoadProfile(name), Json));
+
+    /// <summary>
+    /// Reads a profile file. The name comes from the file name (".rgbprofile" and ".json" removed).
+    /// Throws <see cref="InvalidDataException"/> when the file isn't an RgbSync profile.
+    /// </summary>
+    public static (string Name, EffectSettings Effect) ReadProfileFile(string path)
+    {
+        EffectSettings? effect;
+        try
+        {
+            effect = JsonSerializer.Deserialize<EffectSettings>(File.ReadAllText(path), Json);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("This file isn't an RgbSync profile.", ex);
+        }
+        if (effect is null || !Enum.IsDefined(effect.Type)) throw new InvalidDataException("This file isn't an RgbSync profile.");
+        effect.Colors = effect.Colors.Where(c => Model.Rgb.TryParse(c, out _)).ToList();
+        var name = Path.GetFileName(path);
+        foreach (var ext in new[] { ".json", ".rgbprofile" })
+            if (name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) name = name[..^ext.Length];
+        name = new string(name.Select(ch => InvalidNameChars.Contains(ch) ? '_' : ch).ToArray()).Trim();
+        if (name.Length == 0) name = "Imported";
+        return (name, effect);
+    }
+
     private string ProfilePath(string name)
     {
         if (!IsValidProfileName(name)) throw new ArgumentException($"Invalid profile name: '{name}'.");

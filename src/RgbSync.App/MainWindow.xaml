@@ -120,6 +120,10 @@
                                 <ComboBox x:Name="ProfileBox" SelectionChanged="ProfileBox_SelectionChanged" MinHeight="32"
                                           AutomationProperties.Name="Profile"/>
                             </DockPanel>
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button Content="Import…" Click="ImportProfile_Click" Margin="0,0,6,0" ToolTip="Add profiles from .rgbprofile.json files"/>
+                                <Button Content="Export…" Click="ExportProfile_Click" Margin="0,0,6,0" ToolTip="Save this profile as a file to back up or share"/>
+                            </WrapPanel>
 
                             <TextBlock Text="Effect" Style="{StaticResource Heading}"/>
                             <ListBox x:Name="EffectGallery" Style="{StaticResource Gallery}" SelectionChanged="EffectGallery_SelectionChanged"

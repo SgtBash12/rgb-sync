@@ -11,7 +11,7 @@ RgbSync never writes to the hardware directly.
 
 - **Effects:** static, gradient, wave, rainbow, breathing, colour cycle, fan spin, and your own keyframe patterns.
 - **Live preview** of the whole case while you edit.
-- **Profiles** you can save, switch from the tray, and keep as JSON.
+- **Profiles** you can save, switch from the tray, and import or export as `.rgbprofile.json` files.
 - **Find your fans:** a guided setup walks every ARGB header, lights one fan at a time in white, and you click
   where it sits in the case picture. No need to know which fan is plugged in where.
 - **Case map:** click a fan, the pump or a strip in the preview and drag it (or use the arrow keys) to adjust.
