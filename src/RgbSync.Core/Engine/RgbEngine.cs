@@ -34,6 +34,7 @@ public sealed class RgbEngine : IDisposable
     private IReadOnlyList<RgbDevice> _devices = Array.Empty<RgbDevice>();
     private List<LedPoint> _points = new();
     private readonly Dictionary<int, double> _deviceBrightness = new();
+    private readonly HashSet<int> _calm = new();
     private readonly Dictionary<int, Rgb[]> _frame = new();
     private readonly Dictionary<int, Rgb[]> _lastSent = new();
     private readonly Dictionary<int, long> _lastSentAt = new();
@@ -78,20 +79,28 @@ public sealed class RgbEngine : IDisposable
     }
 
     /// <summary>Length of one alert pulse in seconds.</summary>
-    public const double FlashPulseSeconds = 1.2;
+    public const double FlashPulseSeconds = 2.0;
 
     /// <summary>Master brightness, 0..1.</summary>
     public double Brightness { get; set; } = 1.0;
     public int Fps { get; set; } = 30;
+    // Update rates per kind of part. Fans, the board, keyboard and mouse are on USB and take every frame.
+    // RAM (SMBus) and the GPU logo (the card's I2C chip) are slow buses whose chips briefly re-apply each
+    // colour, so they get fewer, larger steps; small steps they would blink on are skipped.
+
     /// <summary>RAM is updated over SMBus, which is slow; it gets its own lower frame rate.</summary>
-    public int RamFps { get; set; } = 15;
+    public int RamFps { get; set; } = 10;
+    public int RamMinChange { get; set; } = 2;
     /// <summary>
-    /// Graphics cards are updated over the card's own I2C chip, which takes only a few writes a second.
-    /// Sending more makes OpenRGB queue them and the card falls behind the rest of the case.
+    /// Graphics cards are updated over the card's own I2C chip, which takes only a few writes a second, and the
+    /// AERO logo blinks briefly on each write. Fewer writes means fewer blinks.
     /// </summary>
-    public int GpuFps { get; set; } = 8;
+    public int GpuFps { get; set; } = 4;
     /// <summary>A GPU frame is only sent when some channel moved at least this much, to save the slow bus for visible changes.</summary>
-    public int GpuMinChange { get; set; } = 3;
+    public int GpuMinChange { get; set; } = 4;
+    /// <summary>Devices set to "Calm updates" get a new colour about once a second, and only for a clear change.</summary>
+    public int CalmFps { get; set; } = 1;
+    public int CalmMinChange { get; set; } = 6;
     /// <summary>Colour shown on all devices when the app closes.</summary>
     public Rgb FallbackColor { get; set; } = new(255, 255, 255);
 
@@ -305,6 +314,9 @@ public sealed class RgbEngine : IDisposable
     {
         _points = LayoutBuilder.Build(_devices, _layout);
         _deviceBrightness.Clear();
+        _calm.Clear();
+        foreach (var dev in _devices)
+            if (_layout.Find(dev.Name, dev.Location)?.CalmUpdates == true) _calm.Add(dev.Index);
         foreach (var dev in _devices)
             _deviceBrightness[dev.Index] = Math.Clamp(_layout.Find(dev.Name, dev.Location)?.Brightness ?? 1, 0, 1);
         _frame.Clear();
@@ -416,6 +428,18 @@ public sealed class RgbEngine : IDisposable
         }
     }
 
+    /// <summary>Frames per second (0 = every frame) and the smallest change worth sending, for one device.</summary>
+    private (int Fps, int MinChange) RateFor(RgbDevice dev)
+    {
+        if (_calm.Contains(dev.Index)) return (CalmFps, CalmMinChange);
+        return dev.Kind switch
+        {
+            RgbDeviceKind.Ram => (RamFps, RamMinChange),
+            RgbDeviceKind.Gpu => (GpuFps, GpuMinChange),
+            _ => (0, 1),
+        };
+    }
+
     private static int MaxDifference(Rgb[] a, Rgb[] b)
     {
         int max = 0;
@@ -449,7 +473,7 @@ public sealed class RgbEngine : IDisposable
             {
                 var dev = _devices.FirstOrDefault(d => d.Index == index);
                 if (dev is null) continue;
-                int slowFps = dev.Kind switch { RgbDeviceKind.Ram => RamFps, RgbDeviceKind.Gpu => GpuFps, _ => 0 };
+                var (slowFps, minChange) = RateFor(dev);
                 if (slowFps > 0
                     && _lastSentAt.TryGetValue(index, out var at)
                     && now - at < 1000 / Math.Clamp(slowFps, 1, 60))
@@ -457,7 +481,7 @@ public sealed class RgbEngine : IDisposable
                 if (_lastSent.TryGetValue(index, out var prev))
                 {
                     if (prev.AsSpan().SequenceEqual(buf)) continue;
-                    if (dev.Kind == RgbDeviceKind.Gpu && MaxDifference(prev, buf) < GpuMinChange) continue;
+                    if (minChange > 1 && MaxDifference(prev, buf) < minChange) continue;
                 }
                 _backend.SetLeds(index, buf);
                 _lastSent[index] = (Rgb[])buf.Clone();

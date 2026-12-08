@@ -11,7 +11,7 @@ RgbSync never writes to the hardware directly.
 
 - **Effects:** static, gradient, wave, rainbow, breathing, colour cycle, fan spin, and your own keyframe patterns.
 - **Live preview** of the whole case while you edit.
-- **Profiles** you can save, switch from the tray, and keep as JSON.
+- **Profiles** you can save, switch from the tray, and import or export as `.rgbprofile.json` files.
 - **Find your fans:** a guided setup walks every ARGB header, lights one fan at a time in white, and you click
   where it sits in the case picture. No need to know which fan is plugged in where.
 - **Case map:** click a fan, the pump or a strip in the preview and drag it (or use the arrow keys) to adjust.
@@ -42,7 +42,7 @@ RgbSync never writes to the hardware directly.
 
 ## Safety
 
-- **Transition time** (Settings → Transitions, default 100 ms) sets how fast a light can go from off to on. Raise it for a
+- **Transition time** (Settings → Transitions, default 400 ms, up to 2 s) sets how fast a light can go from off to on. Raise it for a
   softer look, or set it to 0 for instant changes.
 - **OpenRGB stays local:** the setup button adds a Windows Firewall rule that blocks OpenRGB's SDK port from the
   network. RgbSync connects over 127.0.0.1 only.

@@ -10,7 +10,7 @@
     <AssemblyName>RgbSync</AssemblyName>
     <RootNamespace>RgbSync.App</RootNamespace>
     <ApplicationIcon>Assets\RgbSync.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\RgbSync.Core\RgbSync.Core.csproj" />

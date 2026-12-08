@@ -282,3 +282,64 @@ public class GpuThrottleTests
         Assert.True(board > gpu * 2, $"board {board}, gpu {gpu}");
     }
 }
+
+public class SmoothTests
+{
+    [Fact]
+    public void CalmDeviceGetsAboutOneUpdateASecond()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        var layout = new LayoutConfig();
+        DefaultLayout.Fill(layout, pc.Devices);
+        layout.Find(pc.Devices[3].Name, pc.Devices[3].Location)!.CalmUpdates = true;
+        using var engine = new RgbEngine(pc, layout, new EffectSettings { Type = EffectType.Rainbow, Speed = 1 }) { SafeTransitions = false };
+        engine.Start();
+        Thread.Sleep(300);
+        var start = pc.SendsPerDevice.ToDictionary(k => k.Key, k => k.Value);
+        Thread.Sleep(2100);
+        engine.Stop(applyFallback: false);
+        Assert.InRange(pc.SendsPerDevice[3] - start.GetValueOrDefault(3), 1, 3);
+        Assert.True(pc.SendsPerDevice[4] - start.GetValueOrDefault(4) > 20); // keyboard: every frame
+    }
+
+    [Fact]
+    public void OldShortTransitionIsLiftedOnce()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "rgbsync-test-" + Guid.NewGuid());
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "settings.json"), "{\"TransitionSeconds\":0.1,\"LayoutVersion\":3}");
+            var store = new RgbSync.Core.Storage.SettingsStore(dir);
+            var s = store.LoadSettings();
+            Assert.Equal(0.4, s.TransitionSeconds);
+            s.TransitionSeconds = 0.05; // the person may still choose short
+            store.SaveSettings(s);
+            Assert.Equal(0.05, store.LoadSettings().TransitionSeconds);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+}
+
+public class ProfileFileTests
+{
+    [Fact]
+    public void ExportThenImportKeepsTheEffect()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "rgbsync-test-" + Guid.NewGuid());
+        try
+        {
+            var store = new RgbSync.Core.Storage.SettingsStore(dir);
+            Assert.Contains("Ice breathing", store.ListProfiles());
+            var file = Path.Combine(dir, "Ice breathing.rgbprofile.json");
+            store.ExportProfile("Ice breathing", file);
+            var (name, effect) = RgbSync.Core.Storage.SettingsStore.ReadProfileFile(file);
+            Assert.Equal("Ice breathing", name);
+            Assert.Equal(EffectType.Breathing, effect.Type);
+            Assert.Equal(5, effect.Colors.Count);
+            File.WriteAllText(Path.Combine(dir, "junk.json"), "not json");
+            Assert.Throws<InvalidDataException>(() => RgbSync.Core.Storage.SettingsStore.ReadProfileFile(Path.Combine(dir, "junk.json")));
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+}

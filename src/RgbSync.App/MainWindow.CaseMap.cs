@@ -19,11 +19,13 @@ public partial class MainWindow
 
     public sealed record SlotItem(string Name, string Label, bool Free);
 
-    public sealed class DeviceRow(RgbDevice device, bool enabled, double brightness) : System.ComponentModel.INotifyPropertyChanged
+    public sealed class DeviceRow(RgbDevice device, bool enabled, double brightness, bool calm) : System.ComponentModel.INotifyPropertyChanged
     {
         private double _brightness = brightness;
         public RgbDevice Device { get; } = device;
         public bool Enabled { get; set; } = enabled;
+        public bool Calm { get; set; } = calm;
+        public string CalmName => $"Calm updates for {Device.Name}";
         public string Label => $"{Device.Name}  ({Device.LedCount} LEDs)";
         public string BrightnessName => $"Brightness of {Device.Name}";
         public double Brightness
@@ -334,7 +336,7 @@ public partial class MainWindow
         DeviceList.ItemsSource = _app.Engine.ReadLayout(layout => devices.Select(d =>
         {
             var dl = layout.Find(d.Name, d.Location);
-            return new DeviceRow(d, dl?.Enabled ?? true, dl?.Brightness ?? 1);
+            return new DeviceRow(d, dl?.Enabled ?? true, dl?.Brightness ?? 1, dl?.CalmUpdates ?? false);
         }).ToList());
 
         var prevDev = (GroupDeviceBox.SelectedItem as RgbDevice)?.Index;
@@ -364,6 +366,17 @@ public partial class MainWindow
             var dl = layout.Find(row.Device.Name, row.Device.Location);
             if (dl != null) dl.Brightness = v;
         });
+    }
+
+    private void DeviceCalm_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not DeviceRow row) return;
+        _app.Engine.EditLayout(layout =>
+        {
+            var dl = layout.Find(row.Device.Name, row.Device.Location);
+            if (dl != null) dl.CalmUpdates = row.Calm;
+        });
+        _app.SaveSettings();
     }
 
     /// <summary>Saves once the slider is let go, not on every step of a drag.</summary>

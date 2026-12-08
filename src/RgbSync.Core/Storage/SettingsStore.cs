@@ -21,7 +21,10 @@ public sealed class AppSettings
     /// Shortest time (seconds) a light takes to go fully from off to on. 0 = instant.
     /// Small values keep fast effects crisp; larger values make everything softer.
     /// </summary>
-    public double TransitionSeconds { get; set; } = 0.1;
+    public double TransitionSeconds { get; set; } = 0.4;
+
+    /// <summary>1.0.2: the calmer defaults (longer transitions) were applied once to older settings.</summary>
+    public bool SmoothDefaultsApplied { get; set; }
 
     public bool NightEnabled { get; set; }
     /// <summary>Night dimming start and end, as HH:mm in local time.</summary>
@@ -144,6 +147,12 @@ public sealed class SettingsStore
             s.Layout.Devices.RemoveAll(d => d.Groups.Any(g => g.Name is "Keyboard" or "Mouse"));
         }
         s.LayoutVersion = DefaultLayout.Version;
+        if (!s.SmoothDefaultsApplied)
+        {
+            // Smooth and slow: lift the old short default, keep anything the person chose that is already softer.
+            if (s.TransitionSeconds < 0.4) s.TransitionSeconds = 0.4;
+            s.SmoothDefaultsApplied = true;
+        }
         return s;
     }
 
@@ -228,6 +237,37 @@ public sealed class SettingsStore
 
     public static bool IsValidProfileName(string name) =>
         !string.IsNullOrWhiteSpace(name) && name.IndexOfAny(InvalidNameChars) < 0 && name.Trim() == name;
+
+    public bool ProfileExists(string name) => IsValidProfileName(name) && File.Exists(ProfilePath(name));
+
+    /// <summary>Writes a profile to a file anywhere, for backup or sharing.</summary>
+    public void ExportProfile(string name, string path) =>
+        File.WriteAllText(path, JsonSerializer.Serialize(LoadProfile(name), Json));
+
+    /// <summary>
+    /// Reads a profile file. The name comes from the file name (".rgbprofile" and ".json" removed).
+    /// Throws <see cref="InvalidDataException"/> when the file isn't an RgbSync profile.
+    /// </summary>
+    public static (string Name, EffectSettings Effect) ReadProfileFile(string path)
+    {
+        EffectSettings? effect;
+        try
+        {
+            effect = JsonSerializer.Deserialize<EffectSettings>(File.ReadAllText(path), Json);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("This file isn't an RgbSync profile.", ex);
+        }
+        if (effect is null || !Enum.IsDefined(effect.Type)) throw new InvalidDataException("This file isn't an RgbSync profile.");
+        effect.Colors = effect.Colors.Where(c => Model.Rgb.TryParse(c, out _)).ToList();
+        var name = Path.GetFileName(path);
+        foreach (var ext in new[] { ".json", ".rgbprofile" })
+            if (name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) name = name[..^ext.Length];
+        name = new string(name.Select(ch => InvalidNameChars.Contains(ch) ? '_' : ch).ToArray()).Trim();
+        if (name.Length == 0) name = "Imported";
+        return (name, effect);
+    }
 
     private string ProfilePath(string name)
     {

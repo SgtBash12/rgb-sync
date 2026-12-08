@@ -120,6 +120,10 @@
                                 <ComboBox x:Name="ProfileBox" SelectionChanged="ProfileBox_SelectionChanged" MinHeight="32"
                                           AutomationProperties.Name="Profile"/>
                             </DockPanel>
+                            <WrapPanel Margin="0,6,0,0">
+                                <Button Content="Import…" Click="ImportProfile_Click" Margin="0,0,6,0" ToolTip="Add profiles from .rgbprofile.json files"/>
+                                <Button Content="Export…" Click="ExportProfile_Click" Margin="0,0,6,0" ToolTip="Save this profile as a file to back up or share"/>
+                            </WrapPanel>
 
                             <TextBlock Text="Effect" Style="{StaticResource Heading}"/>
                             <ListBox x:Name="EffectGallery" Style="{StaticResource Gallery}" SelectionChanged="EffectGallery_SelectionChanged"
@@ -310,22 +314,26 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="Devices" Style="{StaticResource Heading}"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="Untick a device to leave it out of the effects. The slider sets how bright it is compared with the rest, for example to tone down RAM that outshines the fans. The keyboard and mouse sit below the case on the map, so effects carry on across the desk. If the mouse stays dark, close Razer Synapse: it holds the mouse the way RGB Fusion held the board."/>
+                                <TextBlock Style="{StaticResource Hint}" Text="Untick a device to leave it out of the effects. The slider sets how bright it is compared with the rest, for example to tone down RAM that outshines the fans. Tick Calm for a part that blinks when it changes colour. The keyboard and mouse sit below the case on the map, so effects carry on across the desk. If the mouse stays dark, close Razer Synapse: it holds the mouse the way RGB Fusion held the board."/>
                                 <ItemsControl x:Name="DeviceList" Margin="0,4,0,0" Focusable="False">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
                                             <Grid Margin="0,2">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="110"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="100"/>
                                                     <ColumnDefinition Width="40"/>
                                                 </Grid.ColumnDefinitions>
                                                 <CheckBox IsChecked="{Binding Enabled}" Content="{Binding Label}" Click="DeviceEnabled_Click"/>
-                                                <Slider Grid.Column="1" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1" VerticalAlignment="Center"
+                                                <CheckBox Grid.Column="1" Content="Calm" IsChecked="{Binding Calm}" Click="DeviceCalm_Click" Margin="8,0"
+                                                          ToolTip="Calm updates: a new colour about once a second. Use it for a part that blinks or flickers."
+                                                          AutomationProperties.Name="{Binding CalmName}"/>
+                                                <Slider Grid.Column="2" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1" VerticalAlignment="Center"
                                                         Value="{Binding Brightness, Mode=OneTime}" ValueChanged="DeviceBrightness_Changed"
                                                         PreviewMouseUp="DeviceBrightness_Commit" KeyUp="DeviceBrightness_Commit"
                                                         AutomationProperties.Name="{Binding BrightnessName}" ToolTip="Brightness of this device"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding BrightnessText}" TextAlignment="Right" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding BrightnessText}" TextAlignment="Right" VerticalAlignment="Center"/>
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -470,8 +478,8 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="Transitions" Style="{StaticResource Heading}"/>
-                                <c:ValueSlider x:Name="TransitionSlider" Label="Transition time" Minimum="0" Maximum="0.5" SmallChange="0.01" LargeChange="0.05"
-                                               Default="0.1" DisplayScale="1000" Format="0" Unit="ms" Help="How quickly a light can go from off to fully on. Short is crisp and responsive; longer is softer and calmer."/>
+                                <c:ValueSlider x:Name="TransitionSlider" Label="Transition time" Minimum="0" Maximum="2" SmallChange="0.05" LargeChange="0.25"
+                                               Default="0.4" DisplayScale="1000" Format="0" Unit="ms" Help="How quickly a light can go from off to fully on. Short is crisp and responsive; longer is softer and calmer."/>
                             </StackPanel>
                         </Border>
 

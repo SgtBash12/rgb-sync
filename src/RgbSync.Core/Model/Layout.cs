@@ -42,6 +42,8 @@ public sealed class DeviceLayout
     public bool Enabled { get; set; } = true;
     /// <summary>Brightness of this device relative to the others (0..1), for parts that look brighter than the rest.</summary>
     public double Brightness { get; set; } = 1.0;
+    /// <summary>Send this device a new colour only about once a second, for parts that blink when updated often.</summary>
+    public bool CalmUpdates { get; set; }
     public List<LedGroup> Groups { get; set; } = new();
 }
 
