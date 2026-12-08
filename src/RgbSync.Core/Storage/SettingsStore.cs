@@ -21,7 +21,10 @@ public sealed class AppSettings
     /// Shortest time (seconds) a light takes to go fully from off to on. 0 = instant.
     /// Small values keep fast effects crisp; larger values make everything softer.
     /// </summary>
-    public double TransitionSeconds { get; set; } = 0.1;
+    public double TransitionSeconds { get; set; } = 0.4;
+
+    /// <summary>1.0.2: the calmer defaults (longer transitions) were applied once to older settings.</summary>
+    public bool SmoothDefaultsApplied { get; set; }
 
     public bool NightEnabled { get; set; }
     /// <summary>Night dimming start and end, as HH:mm in local time.</summary>
@@ -144,6 +147,12 @@ public sealed class SettingsStore
             s.Layout.Devices.RemoveAll(d => d.Groups.Any(g => g.Name is "Keyboard" or "Mouse"));
         }
         s.LayoutVersion = DefaultLayout.Version;
+        if (!s.SmoothDefaultsApplied)
+        {
+            // Smooth and slow: lift the old short default, keep anything the person chose that is already softer.
+            if (s.TransitionSeconds < 0.4) s.TransitionSeconds = 0.4;
+            s.SmoothDefaultsApplied = true;
+        }
         return s;
     }
 

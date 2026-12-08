@@ -239,7 +239,7 @@ public partial class App : Application
 
     public void ApplyTransition(double seconds)
     {
-        seconds = Math.Clamp(seconds, 0, 1);
+        seconds = Math.Clamp(seconds, 0, 2);
         Settings.TransitionSeconds = seconds;
         Engine.SafeTransitions = seconds > 0;
         Engine.MaxChangePerSecond = seconds > 0 ? 255 / seconds : 255;
