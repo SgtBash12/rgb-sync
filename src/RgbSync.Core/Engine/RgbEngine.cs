@@ -85,6 +85,13 @@ public sealed class RgbEngine : IDisposable
     public int Fps { get; set; } = 30;
     /// <summary>RAM is updated over SMBus, which is slow; it gets its own lower frame rate.</summary>
     public int RamFps { get; set; } = 15;
+    /// <summary>
+    /// Graphics cards are updated over the card's own I2C chip, which takes only a few writes a second.
+    /// Sending more makes OpenRGB queue them and the card falls behind the rest of the case.
+    /// </summary>
+    public int GpuFps { get; set; } = 8;
+    /// <summary>A GPU frame is only sent when some channel moved at least this much, to save the slow bus for visible changes.</summary>
+    public int GpuMinChange { get; set; } = 3;
     /// <summary>Colour shown on all devices when the app closes.</summary>
     public Rgb FallbackColor { get; set; } = new(255, 255, 255);
 
@@ -409,6 +416,14 @@ public sealed class RgbEngine : IDisposable
         }
     }
 
+    private static int MaxDifference(Rgb[] a, Rgb[] b)
+    {
+        int max = 0;
+        for (int i = 0; i < a.Length && i < b.Length; i++)
+            max = Math.Max(max, Math.Max(Math.Abs(a[i].R - b[i].R), Math.Max(Math.Abs(a[i].G - b[i].G), Math.Abs(a[i].B - b[i].B))));
+        return a.Length == b.Length ? max : 255;
+    }
+
     private static byte Step(byte from, byte to, int max)
     {
         int d = to - from;
@@ -434,12 +449,16 @@ public sealed class RgbEngine : IDisposable
             {
                 var dev = _devices.FirstOrDefault(d => d.Index == index);
                 if (dev is null) continue;
-                if (dev.Kind == RgbDeviceKind.Ram
+                int slowFps = dev.Kind switch { RgbDeviceKind.Ram => RamFps, RgbDeviceKind.Gpu => GpuFps, _ => 0 };
+                if (slowFps > 0
                     && _lastSentAt.TryGetValue(index, out var at)
-                    && now - at < 1000 / Math.Clamp(RamFps, 1, 60))
+                    && now - at < 1000 / Math.Clamp(slowFps, 1, 60))
                     continue;
-                if (_lastSent.TryGetValue(index, out var prev) && prev.AsSpan().SequenceEqual(buf))
-                    continue;
+                if (_lastSent.TryGetValue(index, out var prev))
+                {
+                    if (prev.AsSpan().SequenceEqual(buf)) continue;
+                    if (dev.Kind == RgbDeviceKind.Gpu && MaxDifference(prev, buf) < GpuMinChange) continue;
+                }
                 _backend.SetLeds(index, buf);
                 _lastSent[index] = (Rgb[])buf.Clone();
                 _lastSentAt[index] = now;

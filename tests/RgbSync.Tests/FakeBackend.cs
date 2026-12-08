@@ -15,7 +15,16 @@ internal sealed class FakeBackend : IRgbBackend
     public void Disconnect() => IsConnected = false;
     public IReadOnlyList<RgbDevice> GetDevices() => Devices;
     public void PrepareDirect(int device) => Prepared.Add(device);
-    public void SetLeds(int device, ReadOnlySpan<Rgb> colors) { Sent[device] = colors.ToArray(); SendCount++; }
+    public Dictionary<int, int> SendsPerDevice { get; } = new();
+    public void SetLeds(int device, ReadOnlySpan<Rgb> colors)
+    {
+        lock (SendsPerDevice)
+        {
+            Sent[device] = colors.ToArray();
+            SendCount++;
+            SendsPerDevice[device] = SendsPerDevice.GetValueOrDefault(device) + 1;
+        }
+    }
     public void ResizeZone(int device, int zone, int ledCount) { }
     public void Dispose() { }
 
