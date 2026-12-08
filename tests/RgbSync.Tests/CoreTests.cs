@@ -1,0 +1,330 @@
+using RgbSync.Core.Effects;
+using RgbSync.Core.Engine;
+using RgbSync.Core.Model;
+using RgbSync.Core.Storage;
+using Xunit;
+
+namespace RgbSync.Tests;
+
+public class ColorTests
+{
+    [Theory]
+    [InlineData("#FF8000", 255, 128, 0)]
+    [InlineData("00ff00", 0, 255, 0)]
+    public void ParsesHex(string text, int r, int g, int b) =>
+        Assert.Equal(new Rgb((byte)r, (byte)g, (byte)b), Rgb.Parse(text));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("#12345")]
+    [InlineData("#GGGGGG")]
+    public void RejectsBadHex(string text) => Assert.False(Rgb.TryParse(text, out _));
+
+    [Fact]
+    public void HsvPrimaries()
+    {
+        Assert.Equal(new Rgb(255, 0, 0), Rgb.FromHsv(0, 1, 1));
+        Assert.Equal(new Rgb(0, 255, 0), Rgb.FromHsv(1.0 / 3, 1, 1));
+        Assert.Equal(new Rgb(0, 0, 255), Rgb.FromHsv(2.0 / 3, 1, 1));
+        Assert.Equal(new Rgb(255, 0, 0), Rgb.FromHsv(1.0, 1, 1));
+    }
+
+    [Fact]
+    public void PaletteWrapsBackToFirstColour()
+    {
+        var p = new[] { new Rgb(255, 0, 0), new Rgb(0, 0, 255) };
+        Assert.Equal(p[0], Palette.Sample(p, 0));
+        Assert.Equal(p[1], Palette.Sample(p, 0.5));
+        Assert.Equal(p[0], Palette.Sample(p, 1.0));
+        Assert.Equal(p[1], Palette.Sample(p, 1.0, wrap: false));
+    }
+}
+
+public class LayoutTests
+{
+    [Fact]
+    public void RingLedsSitAroundCentre()
+    {
+        var g = new LedGroup { Shape = GroupShape.Ring, Count = 12, X = 0.5, Y = 0.5, RadiusX = 0.1, RadiusY = 0.1 };
+        var pts = LayoutBuilder.Expand(0, g).ToList();
+        Assert.Equal(12, pts.Count);
+        Assert.All(pts, p => Assert.InRange(Math.Sqrt(Math.Pow(p.X - 0.5, 2) + Math.Pow(p.Y - 0.5, 2)), 0.0999, 0.1001));
+        Assert.Equal(0, pts[0].Angle, 6);
+        Assert.Equal(0.25, pts[3].Angle, 6);
+        Assert.All(pts, p => Assert.True(p.IsRing));
+    }
+
+    [Fact]
+    public void DefaultLayoutCoversEveryCaseDevice()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        var layout = new LayoutConfig();
+        DefaultLayout.Fill(layout, pc.Devices);
+        Assert.Equal(5, layout.Devices.Count);
+        Assert.True(layout.Find("Corsair Strafe MK.2", "HID: usb2")!.Enabled);
+
+        var pts = LayoutBuilder.Build(pc.Devices, layout);
+        // 10 + 10 + 1 + 133 in the case, plus 120 keyboard keys below it.
+        Assert.Equal(274, pts.Count);
+        Assert.All(pts.Where(p => !p.Group.StartsWith("Keyboard")), p => { Assert.InRange(p.X, 0, 1); Assert.InRange(p.Y, 0, 1); });
+        Assert.All(pts.Where(p => p.Group.StartsWith("Keyboard")), p => Assert.True(p.Y > 1));
+        // The two identical RAM sticks get separate positions.
+        var ram = pts.Where(p => p.Group.StartsWith("RAM")).Select(p => p.X).Distinct().Count();
+        Assert.Equal(2, ram);
+    }
+
+    [Fact]
+    public void FillKeepsExistingLayouts()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        var layout = new LayoutConfig();
+        DefaultLayout.Fill(layout, pc.Devices);
+        layout.Devices[0].Groups[0].X = 0.123;
+        DefaultLayout.Fill(layout, pc.Devices);
+        Assert.Equal(5, layout.Devices.Count);
+        Assert.Equal(0.123, layout.Devices[0].Groups[0].X);
+    }
+
+    [Fact]
+    public void ChainMapperSplitsHeaderIntoFans()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        var board = pc.Devices[3];
+        var layout = new LayoutConfig();
+        DefaultLayout.Fill(layout, pc.Devices);
+        var dl = layout.Find(board.Name, board.Location)!;
+        var zone = board.Zones[1]; // ARGB_V2_1, 48 LEDs = pump + 3 radiator fans
+
+        Assert.Equal(4, ChainMapper.ChunkCount(zone, 12));
+        ChainMapper.Apply(dl, zone, 12, new[] { "Pump head", "Radiator fan 1 (rear)", null, "Radiator fan 3 (front)" });
+
+        var rings = dl.Groups.Where(g => g.Shape == GroupShape.Ring).ToList();
+        Assert.Equal(3, rings.Count);
+        Assert.Equal(13, rings[0].Start);
+        Assert.Equal("Pump head", rings[0].Name);
+        Assert.Equal(13 + 36, rings[2].Start);
+        // The I/O cover and other headers are untouched.
+        Assert.Contains(dl.Groups, g => g.Name == "I/O Cover");
+        Assert.Contains(dl.Groups, g => g.Name == "ARGB_V2_2");
+        Assert.DoesNotContain(dl.Groups, g => g.Name == "ARGB_V2_1");
+
+        Assert.Equal(new string?[] { "Pump head", "Radiator fan 1 (rear)", null, "Radiator fan 3 (front)" },
+            ChainMapper.Current(dl, zone, 12));
+    }
+
+    [Fact]
+    public void ChainMapperHandlesShortLastFan()
+    {
+        var zone = new RgbZone(1, "ARGB_V2_2", 10, 30, 0, 1024);
+        Assert.Equal(3, ChainMapper.ChunkCount(zone, 12));
+        Assert.Equal((34, 6), ChainMapper.Chunk(zone, 12, 2));
+    }
+}
+
+public class EffectTests
+{
+    private static readonly LedPoint Rear = new(0, 0, 0.0, 0.5, 0, "a", false);
+    private static readonly LedPoint Front = new(0, 1, 1.0, 0.5, 0, "b", false);
+
+    [Theory]
+    [MemberData(nameof(AllTypes))]
+    public void EveryEffectRendersWithoutThrowing(EffectType type)
+    {
+        var s = BuiltInProfiles.All["Day cycle"].Clone();
+        s.Type = type;
+        var e = EffectFactory.Create(s);
+        for (double t = 0; t < 30; t += 0.37)
+        {
+            e.Evaluate(Rear, t);
+            e.Evaluate(new LedPoint(0, 2, 0.5, 0.5, 0.3, "ring", true), t);
+        }
+    }
+
+    public static IEnumerable<object[]> AllTypes() => Enum.GetValues<EffectType>().Select(t => new object[] { t });
+
+    [Fact]
+    public void EffectsCopeWithEmptyPalette()
+    {
+        foreach (var type in Enum.GetValues<EffectType>())
+        {
+            var e = EffectFactory.Create(new EffectSettings { Type = type, Colors = new(), Keyframes = new() });
+            e.Evaluate(Rear, 1.5);
+        }
+    }
+
+    [Fact]
+    public void WaveMovesTowardsChosenDirection()
+    {
+        // Direction 0 = towards the front: the colour at the rear now reaches the front a bit later.
+        var e = EffectFactory.Create(new EffectSettings
+        {
+            Type = EffectType.Wave, Colors = new() { "#FF0000", "#00FF00", "#0000FF", "#FFFFFF" }, Scale = 0.25, Speed = 0.25, Direction = 0,
+        });
+        var atRearNow = e.Evaluate(Rear, 0);
+        // Front is 1.0 further along; at scale 0.25 and speed 0.25 that is 1 second.
+        Assert.Equal(atRearNow, e.Evaluate(Front, 1.0));
+    }
+
+    [Fact]
+    public void GradientRunsFromFirstToLastColour()
+    {
+        var e = EffectFactory.Create(new EffectSettings { Type = EffectType.Gradient, Colors = new() { "#FF0000", "#0000FF" }, Direction = 0, Scale = 1 });
+        Assert.Equal(new Rgb(255, 0, 0), e.Evaluate(Rear, 0));
+        Assert.Equal(new Rgb(0, 0, 255), e.Evaluate(Front, 0));
+    }
+
+    [Fact]
+    public void KeyframesBlendBetweenFrames()
+    {
+        var e = EffectFactory.Create(new EffectSettings
+        {
+            Type = EffectType.Keyframes, LoopBlend = 2,
+            Keyframes = new()
+            {
+                new() { Time = 0, Colors = new() { "#000000" } },
+                new() { Time = 2, Colors = new() { "#FFFFFF" } },
+            },
+        });
+        Assert.Equal(Rgb.Black, e.Evaluate(Rear, 0));
+        Assert.Equal(new Rgb(128, 128, 128), e.Evaluate(Rear, 1));
+        Assert.Equal(Rgb.White, e.Evaluate(Rear, 2));
+        // Loop: blends back to black over 2 s, then repeats.
+        Assert.Equal(new Rgb(128, 128, 128), e.Evaluate(Rear, 3));
+        Assert.Equal(Rgb.Black, e.Evaluate(Rear, 4));
+    }
+
+    [Fact]
+    public void SpinLightsHeadBrightest()
+    {
+        var e = EffectFactory.Create(new EffectSettings { Type = EffectType.Spin, Colors = new() { "#FFFFFF" }, Speed = 1, TailLength = 0.5 });
+        var head = new LedPoint(0, 0, 0.5, 0.5, 0.25, "f", true);
+        var behind = new LedPoint(0, 1, 0.5, 0.5, 0.0, "f", true);
+        var ahead = new LedPoint(0, 2, 0.5, 0.5, 0.5, "f", true);
+        Assert.Equal(Rgb.White, e.Evaluate(head, 0.25));
+        Assert.True(e.Evaluate(behind, 0.25).R < 255);
+        Assert.True(e.Evaluate(ahead, 0.25).R < 30);
+    }
+}
+
+public class EngineTests
+{
+    [Fact]
+    public void RendersAndSendsOnlyEnabledDevices()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        using var engine = new RgbEngine(pc, new LayoutConfig(), new EffectSettings { Type = EffectType.Static, Colors = new() { "#102030" } });
+        engine.Start();
+        SpinWait.SpinUntil(() => pc.Sent.Count >= 4, TimeSpan.FromSeconds(5));
+        engine.Stop(applyFallback: false);
+
+        Assert.True(pc.Sent.ContainsKey(0) && pc.Sent.ContainsKey(1) && pc.Sent.ContainsKey(2) && pc.Sent.ContainsKey(3));
+        Assert.True(pc.Sent.ContainsKey(4)); // keyboard joins in since v0.5
+        Assert.All(pc.Sent[3], c => Assert.Equal(new Rgb(0x10, 0x20, 0x30), c));
+        Assert.Contains(3, pc.Prepared);
+    }
+
+    [Fact]
+    public void StaticEffectIsNotResentEveryFrame()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        using var engine = new RgbEngine(pc, new LayoutConfig(), new EffectSettings { Type = EffectType.Static, Colors = new() { "#FFFFFF" } });
+        engine.Start();
+        Thread.Sleep(600);
+        engine.Stop(applyFallback: false);
+        Assert.InRange(pc.SendCount, 5, 5); // once per device, keyboard included
+    }
+
+    [Fact]
+    public void IdentifyLightsOnlyTheChosenRange()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        pc.Connect();
+        var engine = new RgbEngine(pc, new LayoutConfig(), new EffectSettings { Type = EffectType.Static, Colors = new() { "#FF0000" } });
+        // Connect through the engine's own path so the starting layout is filled in.
+        var layout = engine.Layout;
+        DefaultLayout.Fill(layout, pc.Devices);
+        typeof(RgbEngine).GetField("_devices", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(engine, pc.Devices);
+
+        engine.SetIdentify(new IdentifyTarget(3, 13, 12, Rgb.White));
+        engine.Render(0);
+        var frame = engine.LastFrame!;
+        var lit = frame.Points.Select((p, i) => (p, c: frame.Colors[i])).Where(x => x.c != Rgb.Black).ToList();
+        Assert.Equal(12, lit.Count);
+        Assert.All(lit, x => { Assert.Equal(3, x.p.Device); Assert.InRange(x.p.Led, 13, 24); });
+    }
+
+    [Fact]
+    public void FallbackColourAppliedOnStop()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        var engine = new RgbEngine(pc, new LayoutConfig(), new EffectSettings { Type = EffectType.Rainbow })
+        {
+            FallbackColor = new Rgb(1, 2, 3),
+        };
+        engine.Start();
+        SpinWait.SpinUntil(() => pc.Sent.Count >= 4, TimeSpan.FromSeconds(5));
+        engine.Stop(applyFallback: true);
+        Assert.All(pc.Sent[3], c => Assert.Equal(new Rgb(1, 2, 3), c));
+    }
+}
+
+public class StoreTests
+{
+    [Fact]
+    public void SettingsAndProfilesRoundTrip()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "rgbsync-test-" + Guid.NewGuid());
+        try
+        {
+            var store = new SettingsStore(dir);
+            Assert.Contains("Ocean wave", store.ListProfiles());
+
+            var s = store.LoadSettings();
+            s.Brightness = 0.4;
+            DefaultLayout.Fill(s.Layout, FakeBackend.ChristiansPc().Devices);
+            store.SaveSettings(s);
+            var back = store.LoadSettings();
+            Assert.Equal(0.4, back.Brightness);
+            Assert.Equal(5, back.Layout.Devices.Count);
+
+            store.SaveProfile("Mine", BuiltInProfiles.All["Day cycle"]);
+            Assert.Equal(EffectType.Keyframes, store.LoadProfile("Mine").Type);
+            Assert.Equal(4, store.LoadProfile("Mine").Keyframes.Count);
+            Assert.Contains("\"Keyframes\"", File.ReadAllText(Path.Combine(dir, "profiles", "Mine.json")));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OldLayoutIsReplacedByNewDefaults()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "rgbsync-test-" + Guid.NewGuid());
+        try
+        {
+            var store = new SettingsStore(dir);
+            var old = new AppSettings { LayoutVersion = 1, Brightness = 0.7 };
+            DefaultLayout.Fill(old.Layout, FakeBackend.ChristiansPc().Devices);
+            store.SaveSettings(old);
+
+            var loaded = store.LoadSettings();
+            Assert.Empty(loaded.Layout.Devices);
+            Assert.Equal(DefaultLayout.Version, loaded.LayoutVersion);
+            Assert.Equal(0.7, loaded.Brightness);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("Night mode", true)]
+    [InlineData("", false)]
+    [InlineData("a/b", false)]
+    [InlineData(" x", false)]
+    public void ValidatesProfileNames(string name, bool ok) => Assert.Equal(ok, SettingsStore.IsValidProfileName(name));
+}

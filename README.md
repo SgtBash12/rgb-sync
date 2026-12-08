@@ -12,27 +12,62 @@ RgbSync never writes to the hardware directly.
 - **Effects:** static, gradient, wave, rainbow, breathing, colour cycle, fan spin, and your own keyframe patterns.
 - **Live preview** of the whole case while you edit.
 - **Profiles** you can save, switch from the tray, and keep as JSON.
-- **Fan identify step:** daisy-chained fans on an ARGB header light up one at a time so you can tell
-  RgbSync where each one sits.
+- **Find your fans:** a guided setup walks every ARGB header, lights one fan at a time in white, and you click
+  where it sits in the case picture. No need to know which fan is plugged in where.
+- **Case map:** click a fan, the pump or a strip in the preview and drag it (or use the arrow keys) to adjust.
+- **Screen sync:** the case follows your screen (whole-screen average or mapped by position). The capture is a
+  48×27 image kept in memory only, and only while that effect runs.
+- **Monitor mode:** colour follows GPU temperature, GPU load or CPU load (no kernel drivers needed).
+- **Automatic profiles:** for example calm white while SolidWorks is in front, something livelier in Blender.
+- **Render alerts:** with the included Blender add-on (`extras/blender`), the case pulses green when a render
+  finishes and red when it is cancelled.
+- **Night dimming** on a schedule, and lights off while Windows is locked.
+- **Dim when away:** after 10 minutes (adjustable) without keyboard or mouse input the lights fade down, and they
+  come back as soon as you return. Screen sync never dims.
+- **Focus mode:** Ctrl+Alt+F, the Focus button or the tray menu sets one calm, still white everywhere and pauses
+  effects and automatic profiles.
+- **Keyboard and mouse** (Corsair Strafe MK.2, Razer DeathAdder Elite) join the effects, placed below the case on
+  the map. Keys use OpenRGB's key matrix, so waves sweep across the keyboard. Close Razer Synapse if the mouse stays dark.
+- **Get started guide** on first start: connect OpenRGB, start with Windows, find your fans, pick a look.
+- **Brightness per device** (Case map → Devices), for RAM or a logo that outshines the fans.
+- **Type exact values** into the box next to every slider.
+- **Copy fan map** (Case map) and **Copy diagnostics** (Settings → About) put a readable report on the clipboard.
+- **Settings backups** before each new version first starts, with Restore under Settings → Advanced.
+- **Error log** in `%APPDATA%\RgbSync\log.txt`. On a crash the lights are left on the fallback colour.
+- **OpenRGB starts by itself** in the background whenever it isn't running (through the sign-in task, no prompt).
+- **Shortcuts:** Ctrl+Alt+→/← profile, Ctrl+Alt+↑/↓ brightness, Ctrl+Alt+F focus, Ctrl+Alt+P pause. Brightness presets in the tray.
 - **Tray app** that starts with Windows, reconnects on its own if OpenRGB restarts, and leaves everything
-  on one fallback colour (white by default) when it closes.
+  on one fallback colour (white by default) when you exit it. On shut down, restart, sleep and hibernate the
+  lights are turned off first, because many boards keep the ARGB headers powered while the PC is off.
+
+## Safety
+
+- **Transition time** (Settings → Transitions, default 100 ms) sets how fast a light can go from off to on. Raise it for a
+  softer look, or set it to 0 for instant changes.
+- **OpenRGB stays local:** the setup button adds a Windows Firewall rule that blocks OpenRGB's SDK port from the
+  network. RgbSync connects over 127.0.0.1 only.
+- **No hardware writes beyond colours:** RgbSync never saves to the RAM's or board's own memory.
+- **Privacy:** screen capture and readings never leave the PC and are never saved.
 
 ## Setup
 
 1. **Remove or disable RGB Fusion** (Gigabyte Control Center can stay for drivers and BIOS updates).
    Two programs controlling the same lights makes them flicker.
 2. Install **OpenRGB 1.0**. In OpenRGB, open *SDK Server* and click *Start Server* (port 6742).
-3. Download `RgbSync.exe` from the latest successful run under the repository's **Actions** tab
-   (artifact *RgbSync-win-x64*) and put it somewhere permanent, for example `C:\Tools\RgbSync\`.
+3. Download `RgbSync.exe` from the newest release on the repository's **Releases** page
+   and put it somewhere permanent, for example `C:\Tools\RgbSync\`.
 4. Start RgbSync. In **Settings**:
    - tick *Start RgbSync when I sign in to Windows*,
    - browse to `OpenRGB.exe` and click *Start OpenRGB at sign-in* (one administrator prompt; OpenRGB needs
      admin rights for the RAM).
-5. In **Setup → Identify fans**, for each ARGB header:
-   - check the LED count (12 per fan, so 3 fans = 36) and click *Set* if it is wrong,
-   - tick *Light up this fan*, step through with ◀ ▶ and choose where each lit fan sits,
-   - click *Save fan layout*.
+5. In **Case map → Find your fans**, click *Start*. For each fan that lights up white, click where it is in the
+   picture. Click *Nothing lit up* when a header has no more fans. Use *Fewer/More LEDs* or *Shift* if only part
+   of a fan lights up. The map is saved at the end.
 6. Pick an effect in **Effects** and save it as a profile.
+
+## Making a release
+
+Publish a new release on GitHub from `main` (for example tag `v1.0.1`). GitHub Actions builds the app and attaches `RgbSync.exe` to it.
 
 ## Build from source
 

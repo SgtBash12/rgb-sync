@@ -1,0 +1,450 @@
+using System.Diagnostics;
+using RgbSync.Core.Effects;
+using RgbSync.Core.Hardware;
+using RgbSync.Core.Inputs;
+using RgbSync.Core.Model;
+
+namespace RgbSync.Core.Engine;
+
+/// <summary>A highlighted LED range used by the fan identify step: these LEDs are lit, everything else is off.</summary>
+public sealed record IdentifyTarget(int Device, int Start, int Count, Rgb Color);
+
+/// <summary>A rendered frame for the on-screen preview.</summary>
+public sealed record PreviewFrame(IReadOnlyList<LedPoint> Points, Rgb[] Colors);
+
+/// <summary>
+/// Renders the active effect over the case map and sends the colours to the hardware on a background thread.
+/// Reconnects to OpenRGB on its own if the connection drops.
+/// </summary>
+public sealed class RgbEngine : IDisposable
+{
+    private readonly IRgbBackend _backend;
+    private readonly object _lock = new();
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private Thread? _thread;
+    private volatile bool _running;
+
+    private LayoutConfig _layout;
+    private IEffect _effect;
+    private IdentifyTarget? _identify;
+    private bool _paused;
+    private bool _blanked;
+    private bool _needsRebuild = true;
+
+    private IReadOnlyList<RgbDevice> _devices = Array.Empty<RgbDevice>();
+    private List<LedPoint> _points = new();
+    private readonly Dictionary<int, double> _deviceBrightness = new();
+    private readonly Dictionary<int, Rgb[]> _frame = new();
+    private readonly Dictionary<int, Rgb[]> _lastSent = new();
+    private readonly Dictionary<int, long> _lastSentAt = new();
+
+    private readonly Dictionary<int, Rgb[]> _output = new();
+    private double _lastRenderT = double.NaN;
+    private (Rgb Color, int Pulses, double Start)? _flash;
+
+    public RgbEngine(IRgbBackend backend, LayoutConfig layout, EffectSettings effect, EffectInputs? inputs = null)
+    {
+        _backend = backend;
+        _layout = layout;
+        Inputs = inputs ?? EffectInputs.None;
+        _effect = EffectFactory.Create(effect, Inputs);
+    }
+
+    /// <summary>Live inputs (screen, temperatures) for effects that use them.</summary>
+    public EffectInputs Inputs { get; }
+
+    /// <summary>
+    /// Extra brightness factor (0..1) set by the night schedule or when the PC is locked.
+    /// Multiplied with <see cref="Brightness"/>.
+    /// </summary>
+    public double BrightnessFactor { get; set; } = 1.0;
+
+    /// <summary>How long a change of <see cref="BrightnessFactor"/> takes to fade in, in seconds. 0 = at once.</summary>
+    public double FactorFadeSeconds { get; set; }
+    private double _shownFactor = double.NaN;
+    private double _lastFactorT = double.NaN;
+
+    /// <summary>
+    /// Photosensitivity safety: when on, no LED can change by more than <see cref="MaxChangePerSecond"/> per second,
+    /// so a full off-to-on swing takes at least about 0.3 s and flashing stays under 2 per second.
+    /// </summary>
+    public bool SafeTransitions { get; set; } = true;
+    public double MaxChangePerSecond { get; set; } = 850;
+
+    /// <summary>Pulses the whole case in <paramref name="color"/> a few times (for alerts such as "render done").</summary>
+    public void Flash(Rgb color, int pulses = 3)
+    {
+        lock (_lock) _flash = (color, Math.Clamp(pulses, 1, 10), _clock.Elapsed.TotalSeconds);
+    }
+
+    /// <summary>Length of one alert pulse in seconds.</summary>
+    public const double FlashPulseSeconds = 1.2;
+
+    /// <summary>Master brightness, 0..1.</summary>
+    public double Brightness { get; set; } = 1.0;
+    public int Fps { get; set; } = 30;
+    /// <summary>RAM is updated over SMBus, which is slow; it gets its own lower frame rate.</summary>
+    public int RamFps { get; set; } = 15;
+    /// <summary>Colour shown on all devices when the app closes.</summary>
+    public Rgb FallbackColor { get; set; } = new(255, 255, 255);
+
+    public bool IsConnected => _backend.IsConnected;
+    public string Status { get; private set; } = "Starting";
+    public IReadOnlyList<RgbDevice> Devices => _devices;
+    public PreviewFrame? LastFrame { get; private set; }
+
+    public event EventHandler<string>? StatusChanged;
+    /// <summary>Raised on the engine thread after (re)connecting, with the device list. Starting layouts have already been filled in.</summary>
+    public event EventHandler<IReadOnlyList<RgbDevice>>? Connected;
+
+    public LayoutConfig Layout
+    {
+        get { lock (_lock) return _layout; }
+        set { lock (_lock) { _layout = value; _needsRebuild = true; } }
+    }
+
+    public void SetEffect(EffectSettings settings)
+    {
+        var effect = EffectFactory.Create(settings, Inputs);
+        lock (_lock) _effect = effect;
+    }
+
+    /// <summary>Edits the layout safely while the engine is running; the LED map is rebuilt afterwards.</summary>
+    public void EditLayout(Action<LayoutConfig> edit)
+    {
+        lock (_lock)
+        {
+            edit(_layout);
+            _needsRebuild = true;
+            _lastSent.Clear();
+        }
+    }
+
+    /// <summary>Reads the layout safely while the engine is running (for example to save it).</summary>
+    public T ReadLayout<T>(Func<LayoutConfig, T> read)
+    {
+        lock (_lock) return read(_layout);
+    }
+
+    public void SetIdentify(IdentifyTarget? target)
+    {
+        lock (_lock) _identify = target;
+    }
+
+    /// <summary>While paused the engine stops sending colours, so other software can control the lights.</summary>
+    public bool Paused
+    {
+        get { lock (_lock) return _paused; }
+        set { lock (_lock) { _paused = value; _lastSent.Clear(); _needsRebuild = true; } }
+    }
+
+    /// <summary>Resizes an ARGB header zone in OpenRGB (the number of LEDs on that chain).</summary>
+    public void ResizeZone(int device, int zone, int ledCount)
+    {
+        lock (_lock)
+        {
+            _backend.ResizeZone(device, zone, ledCount);
+            _devices = _backend.GetDevices();
+            _needsRebuild = true;
+            _lastSent.Clear();
+        }
+    }
+
+    public void Start()
+    {
+        if (_running) return;
+        _running = true;
+        _thread = new Thread(Loop) { IsBackground = true, Name = "RgbSync engine" };
+        _thread.Start();
+    }
+
+    /// <summary>
+    /// Turns every enabled device off right now and stops sending until <see cref="Unblank"/>.
+    /// Used before sleep, so the board doesn't keep showing the last frame while the PC sleeps.
+    /// </summary>
+    public void Blank()
+    {
+        lock (_lock)
+        {
+            _blanked = true;
+            if (!_backend.IsConnected) return;
+            try { WriteSolid(Rgb.Black); } catch { /* OpenRGB may already be going down */ }
+            _lastSent.Clear();
+        }
+    }
+
+    public void Unblank()
+    {
+        lock (_lock)
+        {
+            _blanked = false;
+            _lastSent.Clear();
+            _needsRebuild = true;
+        }
+    }
+
+    public bool Blanked
+    {
+        get { lock (_lock) return _blanked; }
+    }
+
+    private void WriteSolid(Rgb color)
+    {
+        foreach (var dev in EnabledDevices())
+        {
+            var buf = new Rgb[dev.LedCount];
+            Array.Fill(buf, color);
+            _backend.SetLeds(dev.Index, buf);
+        }
+    }
+
+    /// <summary>
+    /// Stops the loop. When <paramref name="applyFallback"/> is set, every enabled device is left on
+    /// <paramref name="color"/>, or <see cref="FallbackColor"/> when no colour is given.
+    /// </summary>
+    public void Stop(bool applyFallback, Rgb? color = null)
+    {
+        _running = false;
+        _thread?.Join(TimeSpan.FromSeconds(3));
+        _thread = null;
+        if (applyFallback && _backend.IsConnected)
+        {
+            try
+            {
+                lock (_lock) WriteSolid(color ?? FallbackColor);
+            }
+            catch { /* best effort on shutdown */ }
+        }
+    }
+
+    public void Dispose()
+    {
+        Stop(applyFallback: false);
+        _backend.Dispose();
+    }
+
+    private void SetStatus(string s)
+    {
+        if (s == Status) return;
+        Status = s;
+        StatusChanged?.Invoke(this, s);
+    }
+
+    private IEnumerable<RgbDevice> EnabledDevices() =>
+        _devices.Where(d => _layout.Find(d.Name, d.Location) is { Enabled: true });
+
+    private void Loop()
+    {
+        while (_running)
+        {
+            long frameStart = _clock.ElapsedMilliseconds;
+            try
+            {
+                if (!_backend.IsConnected)
+                {
+                    ConnectOnce();
+                }
+                else
+                {
+                    RenderAndSend();
+                }
+            }
+            catch (Exception ex)
+            {
+                SetStatus($"Lost connection to OpenRGB ({ex.Message}). Retrying…");
+                try { _backend.Disconnect(); } catch { }
+                Sleep(3000);
+                continue;
+            }
+
+            int frameMs = 1000 / Math.Clamp(Fps, 1, 60);
+            int wait = frameMs - (int)(_clock.ElapsedMilliseconds - frameStart);
+            if (wait > 0) Thread.Sleep(wait);
+        }
+    }
+
+    private void Sleep(int ms)
+    {
+        for (int i = 0; i < ms / 100 && _running; i++) Thread.Sleep(100);
+    }
+
+    private void ConnectOnce()
+    {
+        SetStatus("Connecting to OpenRGB…");
+        try
+        {
+            _backend.Connect();
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"OpenRGB not reachable ({ex.Message}). Is it running with the SDK server on? Retrying…");
+            Sleep(3000);
+            return;
+        }
+
+        IReadOnlyList<RgbDevice> devices = _backend.GetDevices();
+        lock (_lock)
+        {
+            _devices = devices;
+            DefaultLayout.Fill(_layout, devices);
+            _needsRebuild = true;
+            _lastSent.Clear();
+        }
+        Connected?.Invoke(this, devices);
+        SetStatus($"Connected: {devices.Count} devices");
+    }
+
+    private void Rebuild()
+    {
+        _points = LayoutBuilder.Build(_devices, _layout);
+        _deviceBrightness.Clear();
+        foreach (var dev in _devices)
+            _deviceBrightness[dev.Index] = Math.Clamp(_layout.Find(dev.Name, dev.Location)?.Brightness ?? 1, 0, 1);
+        _frame.Clear();
+        _output.Clear();
+        foreach (var dev in EnabledDevices())
+        {
+            _frame[dev.Index] = new Rgb[dev.LedCount];
+            _backend.PrepareDirect(dev.Index);
+        }
+        _needsRebuild = false;
+    }
+
+    /// <summary>Renders one frame into the per-device buffers. Exposed for tests.</summary>
+    internal void Render(double t)
+    {
+        if (_needsRebuild) Rebuild();
+        foreach (var buf in _frame.Values) Array.Clear(buf);
+
+        var colors = new Rgb[_points.Count];
+        if (_identify is { } id)
+        {
+            if (_frame.TryGetValue(id.Device, out var buf))
+                for (int i = id.Start; i < id.Start + id.Count && i < buf.Length; i++)
+                    if (i >= 0) buf[i] = id.Color;
+            for (int i = 0; i < _points.Count; i++)
+            {
+                var p = _points[i];
+                if (_frame.TryGetValue(p.Device, out var b) && p.Led < b.Length) colors[i] = b[p.Led];
+            }
+        }
+        else
+        {
+            if (_effect is IFrameEffect fe) fe.BeginFrame(t);
+            double bright = Math.Clamp(Brightness, 0, 1) * ShownFactor(t);
+
+            // Alert pulses blend over the effect: soft sine pulses, never a hard flash.
+            Rgb flashColor = Rgb.Black;
+            double flashWeight = 0;
+            if (_flash is { } f)
+            {
+                double ft = t - f.Start;
+                if (ft >= f.Pulses * FlashPulseSeconds || ft < 0) _flash = null;
+                else
+                {
+                    double phase = ft % FlashPulseSeconds / FlashPulseSeconds;
+                    flashWeight = Math.Pow(Math.Sin(phase * Math.PI), 2);
+                    flashColor = f.Color;
+                }
+            }
+
+            for (int i = 0; i < _points.Count; i++)
+            {
+                var p = _points[i];
+                var c = _effect.Evaluate(p, t);
+                if (flashWeight > 0) c = Rgb.Lerp(c, flashColor, flashWeight);
+                c = c.Scale(bright * (_deviceBrightness.TryGetValue(p.Device, out var db) ? db : 1));
+                colors[i] = c;
+                if (_frame.TryGetValue(p.Device, out var buf) && p.Led < buf.Length) buf[p.Led] = c;
+            }
+        }
+
+        LimitChanges(t);
+        // Preview shows what the hardware gets.
+        for (int i = 0; i < _points.Count; i++)
+        {
+            var p = _points[i];
+            if (_frame.TryGetValue(p.Device, out var buf) && p.Led < buf.Length) colors[i] = buf[p.Led];
+        }
+        LastFrame = new PreviewFrame(_points, colors);
+    }
+
+    /// <summary>Moves the shown brightness factor towards <see cref="BrightnessFactor"/>, so dimming fades instead of jumping.</summary>
+    private double ShownFactor(double t)
+    {
+        double target = Math.Clamp(BrightnessFactor, 0, 1);
+        double dt = double.IsNaN(_lastFactorT) ? 0 : Math.Clamp(t - _lastFactorT, 0, 1);
+        _lastFactorT = t;
+        if (double.IsNaN(_shownFactor) || FactorFadeSeconds <= 0) return _shownFactor = target;
+        double step = dt / FactorFadeSeconds;
+        _shownFactor += Math.Clamp(target - _shownFactor, -step, step);
+        return _shownFactor;
+    }
+
+    /// <summary>Applies the photosensitivity limit: each LED moves towards its target by at most a fixed amount per second.</summary>
+    private void LimitChanges(double t)
+    {
+        double dt = double.IsNaN(_lastRenderT) ? 0 : Math.Clamp(t - _lastRenderT, 0, 1);
+        _lastRenderT = t;
+        foreach (var (index, buf) in _frame)
+        {
+            if (!_output.TryGetValue(index, out var prev) || prev.Length != buf.Length)
+            {
+                _output[index] = (Rgb[])buf.Clone();
+                continue;
+            }
+            if (!SafeTransitions)
+            {
+                Array.Copy(buf, prev, buf.Length);
+                continue;
+            }
+            int step = Math.Max(1, (int)Math.Round(MaxChangePerSecond * dt));
+            for (int i = 0; i < buf.Length; i++)
+            {
+                var a = prev[i];
+                var b = buf[i];
+                prev[i] = new Rgb(Step(a.R, b.R, step), Step(a.G, b.G, step), Step(a.B, b.B, step));
+                buf[i] = prev[i];
+            }
+        }
+    }
+
+    private static byte Step(byte from, byte to, int max)
+    {
+        int d = to - from;
+        if (d > max) d = max;
+        else if (d < -max) d = -max;
+        return (byte)(from + d);
+    }
+
+    private void RenderAndSend()
+    {
+        lock (_lock)
+        {
+            Render(_clock.Elapsed.TotalSeconds);
+            if (_blanked) return;
+            if (_paused)
+            {
+                SetStatus("Paused");
+                return;
+            }
+
+            long now = _clock.ElapsedMilliseconds;
+            foreach (var (index, buf) in _frame)
+            {
+                var dev = _devices.FirstOrDefault(d => d.Index == index);
+                if (dev is null) continue;
+                if (dev.Kind == RgbDeviceKind.Ram
+                    && _lastSentAt.TryGetValue(index, out var at)
+                    && now - at < 1000 / Math.Clamp(RamFps, 1, 60))
+                    continue;
+                if (_lastSent.TryGetValue(index, out var prev) && prev.AsSpan().SequenceEqual(buf))
+                    continue;
+                _backend.SetLeds(index, buf);
+                _lastSent[index] = (Rgb[])buf.Clone();
+                _lastSentAt[index] = now;
+            }
+            SetStatus($"Running: {_devices.Count} devices, {_points.Count} LEDs");
+        }
+    }
+}

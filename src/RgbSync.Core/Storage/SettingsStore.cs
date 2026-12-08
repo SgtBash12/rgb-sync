@@ -1,0 +1,291 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using RgbSync.Core.Effects;
+using RgbSync.Core.Model;
+
+namespace RgbSync.Core.Storage;
+
+public sealed class AppSettings
+{
+    public string OpenRgbHost { get; set; } = "127.0.0.1";
+    public int OpenRgbPort { get; set; } = 6742;
+    /// <summary>Full path to OpenRGB.exe, used for the "start OpenRGB at sign-in" task.</summary>
+    public string OpenRgbPath { get; set; } = "";
+    public double Brightness { get; set; } = 1.0;
+    public int Fps { get; set; } = 30;
+    public string FallbackColor { get; set; } = "#FFFFFF";
+    public string ActiveProfile { get; set; } = "Ocean wave";
+    public bool StartMinimized { get; set; } = true;
+    public LayoutConfig Layout { get; set; } = new();
+    /// <summary>
+    /// Shortest time (seconds) a light takes to go fully from off to on. 0 = instant.
+    /// Small values keep fast effects crisp; larger values make everything softer.
+    /// </summary>
+    public double TransitionSeconds { get; set; } = 0.1;
+
+    public bool NightEnabled { get; set; }
+    /// <summary>Night dimming start and end, as HH:mm in local time.</summary>
+    public string NightStart { get; set; } = "23:00";
+    public string NightEnd { get; set; } = "07:00";
+    public double NightBrightness { get; set; } = 0.15;
+    /// <summary>Lights fade out while Windows is locked (Win+L) and come back on unlock.</summary>
+    public bool OffWhenLocked { get; set; } = true;
+
+    /// <summary>Switch profile automatically while a program is in front.</summary>
+    public List<AutoProfileRule> AutoProfiles { get; set; } = new()
+    {
+        new() { Program = "SLDWORKS", Profile = "Arctic white", Enabled = false },
+        new() { Program = "blender", Profile = "Ocean wave", Enabled = false },
+    };
+
+    /// <summary>React to signals such as the Blender add-on's "render done".</summary>
+    public bool AlertsEnabled { get; set; } = true;
+    public bool HotkeysEnabled { get; set; } = true;
+
+    /// <summary>Start OpenRGB (through its sign-in task, no prompt) whenever RgbSync can't reach it.</summary>
+    public bool AutoStartOpenRgb { get; set; } = true;
+
+    /// <summary>The first-start guide was finished or skipped.</summary>
+    public bool SetupDone { get; set; }
+
+    /// <summary>RgbSync version that last saved these settings; a different version triggers a backup first.</summary>
+    public string LastVersion { get; set; } = "";
+
+    /// <summary>Dim the lights after a while without keyboard or mouse input.</summary>
+    public bool IdleEnabled { get; set; } = true;
+    public int IdleMinutes { get; set; } = 10;
+    public double IdleBrightness { get; set; } = 0.1;
+
+    /// <summary>Focus mode: one calm, still colour everywhere, no effects, no automatic profiles.</summary>
+    public string FocusColor { get; set; } = "#FFF1E0";
+
+    /// <summary>The <see cref="DefaultLayout.Version"/> the saved layout was built from.</summary>
+    public int LayoutVersion { get; set; }
+}
+
+public sealed class AutoProfileRule
+{
+    /// <summary>Program name without ".exe", for example SLDWORKS or blender.</summary>
+    public string Program { get; set; } = "";
+    public string Profile { get; set; } = "";
+    public bool Enabled { get; set; } = true;
+}
+
+public static class Schedule
+{
+    /// <summary>True when <paramref name="now"/> is inside the night window (which may cross midnight).</summary>
+    public static bool IsNight(TimeOnly now, string start, string end)
+    {
+        if (!TimeOnly.TryParse(start, System.Globalization.CultureInfo.InvariantCulture, out var s)
+            || !TimeOnly.TryParse(end, System.Globalization.CultureInfo.InvariantCulture, out var e))
+            return false;
+        if (s == e) return false;
+        return s < e ? now >= s && now < e : now >= s || now < e;
+    }
+
+    /// <summary>Finds the profile for a program name (case-insensitive, ".exe" optional).</summary>
+    public static string? ProfileFor(IEnumerable<AutoProfileRule> rules, string? program)
+    {
+        if (string.IsNullOrWhiteSpace(program)) return null;
+        static string Norm(string n) => n.Trim().EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? n.Trim()[..^4] : n.Trim();
+        var p = Norm(program);
+        return rules.FirstOrDefault(r => r.Enabled && !string.IsNullOrWhiteSpace(r.Program)
+            && string.Equals(Norm(r.Program), p, StringComparison.OrdinalIgnoreCase))?.Profile;
+    }
+}
+
+/// <summary>Stores settings and effect profiles as JSON files, by default in %APPDATA%\RgbSync.</summary>
+public sealed class SettingsStore
+{
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private static readonly char[] InvalidNameChars = Path.GetInvalidFileNameChars();
+
+    public SettingsStore(string? folder = null)
+    {
+        Folder = folder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RgbSync");
+        Directory.CreateDirectory(ProfilesFolder);
+    }
+
+    public string Folder { get; }
+    public string ProfilesFolder => Path.Combine(Folder, "profiles");
+    private string SettingsPath => Path.Combine(Folder, "settings.json");
+
+    public AppSettings LoadSettings()
+    {
+        try
+        {
+            if (File.Exists(SettingsPath))
+                return Upgrade(JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath), Json) ?? new AppSettings());
+        }
+        catch (JsonException)
+        {
+            // Keep a copy of the broken file and start fresh rather than crash.
+            File.Copy(SettingsPath, SettingsPath + ".broken", overwrite: true);
+        }
+        return new AppSettings { LayoutVersion = DefaultLayout.Version };
+    }
+
+    /// <summary>Replaces a layout built from older starting positions; it is rebuilt from the new defaults on connect.</summary>
+    private static AppSettings Upgrade(AppSettings s)
+    {
+        if (s.LayoutVersion < 2)
+        {
+            s.Layout = new LayoutConfig();
+        }
+        else if (s.LayoutVersion < 3)
+        {
+            // v0.5: keyboard and mouse join in. Drop only their old (disabled) entries so they are rebuilt;
+            // the fan map from the fan finder stays as it is.
+            s.Layout.Devices.RemoveAll(d => d.Groups.Any(g => g.Name is "Keyboard" or "Mouse"));
+        }
+        s.LayoutVersion = DefaultLayout.Version;
+        return s;
+    }
+
+    public string BackupsFolder => Path.Combine(Folder, "backups");
+
+    /// <summary>
+    /// Copies settings.json and the profiles into backups/&lt;date&gt; from &lt;oldVersion&gt;. Keeps the newest <paramref name="keep"/> backups.
+    /// Returns the backup folder, or null when there was nothing to back up.
+    /// </summary>
+    public string? Backup(string fromVersion, int keep = 5)
+    {
+        if (!File.Exists(SettingsPath)) return null;
+        string label = string.IsNullOrWhiteSpace(fromVersion) ? "older" : fromVersion;
+        foreach (var c in Path.GetInvalidFileNameChars()) label = label.Replace(c, '_');
+        var dir = Path.Combine(BackupsFolder, $"{DateTime.Now:yyyy-MM-dd_HHmmss} from {label}");
+        Directory.CreateDirectory(Path.Combine(dir, "profiles"));
+        File.Copy(SettingsPath, Path.Combine(dir, "settings.json"), overwrite: true);
+        foreach (var f in Directory.GetFiles(ProfilesFolder, "*.json"))
+            File.Copy(f, Path.Combine(dir, "profiles", Path.GetFileName(f)), overwrite: true);
+        var marker = Path.Combine(Folder, "builtins.txt");
+        if (File.Exists(marker)) File.Copy(marker, Path.Combine(dir, "builtins.txt"), overwrite: true);
+
+        foreach (var old in ListBackups().Skip(keep))
+        {
+            try { Directory.Delete(old, recursive: true); } catch { /* keep it if it's in use */ }
+        }
+        return dir;
+    }
+
+    /// <summary>Backup folders, newest first.</summary>
+    public IReadOnlyList<string> ListBackups() =>
+        Directory.Exists(BackupsFolder)
+            ? Directory.GetDirectories(BackupsFolder).OrderByDescending(d => Path.GetFileName(d), StringComparer.Ordinal).ToList()
+            : new List<string>();
+
+    /// <summary>Puts a backup back: settings.json and profiles are replaced by the backup's copies.</summary>
+    public void Restore(string backupFolder)
+    {
+        var settings = Path.Combine(backupFolder, "settings.json");
+        if (!File.Exists(settings)) throw new FileNotFoundException("This backup has no settings file.", settings);
+        foreach (var f in Directory.GetFiles(ProfilesFolder, "*.json")) File.Delete(f);
+        foreach (var f in Directory.GetFiles(Path.Combine(backupFolder, "profiles"), "*.json"))
+            File.Copy(f, Path.Combine(ProfilesFolder, Path.GetFileName(f)), overwrite: true);
+        var marker = Path.Combine(backupFolder, "builtins.txt");
+        if (File.Exists(marker)) File.Copy(marker, Path.Combine(Folder, "builtins.txt"), overwrite: true);
+        WriteAtomic(SettingsPath, File.ReadAllText(settings));
+    }
+
+    public void SaveSettings(AppSettings settings) => WriteAtomic(SettingsPath, JsonSerializer.Serialize(settings, Json));
+
+    public IReadOnlyList<string> ListProfiles()
+    {
+        EnsureBuiltInProfiles();
+        return Directory.GetFiles(ProfilesFolder, "*.json")
+            .Select(Path.GetFileNameWithoutExtension)
+            .OfType<string>()
+            .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+    }
+
+    public EffectSettings LoadProfile(string name)
+    {
+        var path = ProfilePath(name);
+        if (!File.Exists(path)) return BuiltInProfiles.All.First().Value.Clone();
+        try
+        {
+            return JsonSerializer.Deserialize<EffectSettings>(File.ReadAllText(path), Json) ?? new EffectSettings();
+        }
+        catch (JsonException)
+        {
+            return new EffectSettings();
+        }
+    }
+
+    public void SaveProfile(string name, EffectSettings effect) => WriteAtomic(ProfilePath(name), JsonSerializer.Serialize(effect, Json));
+
+    public void DeleteProfile(string name)
+    {
+        var path = ProfilePath(name);
+        if (File.Exists(path)) File.Delete(path);
+    }
+
+    public static bool IsValidProfileName(string name) =>
+        !string.IsNullOrWhiteSpace(name) && name.IndexOfAny(InvalidNameChars) < 0 && name.Trim() == name;
+
+    private string ProfilePath(string name)
+    {
+        if (!IsValidProfileName(name)) throw new ArgumentException($"Invalid profile name: '{name}'.");
+        return Path.Combine(ProfilesFolder, name + ".json");
+    }
+
+    /// <summary>Adds built-in profiles that are missing (for example ones added in a newer version). Never overwrites.</summary>
+    private void EnsureBuiltInProfiles()
+    {
+        var marker = Path.Combine(Folder, "builtins.txt");
+        var known = File.Exists(marker) ? File.ReadAllLines(marker).ToHashSet() : new HashSet<string>();
+        bool changed = false;
+        foreach (var (name, effect) in BuiltInProfiles.All)
+        {
+            if (known.Contains(name)) continue; // added before; the user may have deleted it on purpose
+            if (!File.Exists(ProfilePath(name))) SaveProfile(name, effect);
+            known.Add(name);
+            changed = true;
+        }
+        if (changed) File.WriteAllLines(marker, known.OrderBy(n => n));
+    }
+
+    private static void WriteAtomic(string path, string content)
+    {
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, content);
+        File.Move(tmp, path, overwrite: true);
+    }
+}
+
+public static class BuiltInProfiles
+{
+    public static readonly IReadOnlyDictionary<string, EffectSettings> All = new Dictionary<string, EffectSettings>
+    {
+        ["Ocean wave"] = new() { Type = EffectType.Wave, Colors = new() { "#0050FF", "#00E0FF", "#0020A0" }, Speed = 0.2, Scale = 1, Direction = 180 },
+        ["Rainbow sweep"] = new() { Type = EffectType.Rainbow, Speed = 0.15, Scale = 1, Direction = 180 },
+        ["Arctic white"] = new() { Type = EffectType.Static, Colors = new() { "#FFFFFF" } },
+        ["Ice breathing"] = new() { Type = EffectType.Breathing, Colors = new() { "#0A3DFF", "#1E90FF", "#66CCFF", "#BDE8FF", "#FFFFFF" }, Speed = 0.15 },
+        ["Calm breathing"] = new() { Type = EffectType.Breathing, Colors = new() { "#00A0FF", "#FFFFFF" }, Speed = 0.12 },
+        ["Fan spin"] = new() { Type = EffectType.Spin, Colors = new() { "#00E0FF", "#8000FF" }, Speed = 0.8, TailLength = 0.6 },
+        ["Screen sync"] = new() { Type = EffectType.Screen, ScreenMode = ScreenMode.Map, Smoothing = 0.75, Saturation = 1.4 },
+        ["GPU temperature"] = new()
+        {
+            Type = EffectType.Monitor, Metric = RgbSync.Core.Inputs.MetricKind.GpuTemperature, MetricMin = 35, MetricMax = 80,
+            Colors = new() { "#0050FF", "#00FFA0", "#FFA000", "#FF0000" },
+        },
+        ["Sunset"] = new() { Type = EffectType.Gradient, Colors = new() { "#FF3000", "#FF0070", "#6000FF" }, Direction = 90 },
+        ["Day cycle"] = new()
+        {
+            Type = EffectType.Keyframes, Direction = 90, LoopBlend = 4,
+            Keyframes = new()
+            {
+                new() { Time = 0, Colors = new() { "#FFB060", "#FF5020" } },
+                new() { Time = 6, Colors = new() { "#80D0FF", "#FFFFFF" } },
+                new() { Time = 12, Colors = new() { "#FF6000", "#A000FF" } },
+                new() { Time = 18, Colors = new() { "#000040", "#2000A0" } },
+            },
+        },
+    };
+}
