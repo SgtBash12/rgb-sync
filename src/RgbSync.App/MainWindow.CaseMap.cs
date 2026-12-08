@@ -19,11 +19,24 @@ public partial class MainWindow
 
     public sealed record SlotItem(string Name, string Label, bool Free);
 
-    public sealed class DeviceRow(RgbDevice device, bool enabled)
+    public sealed class DeviceRow(RgbDevice device, bool enabled, double brightness) : System.ComponentModel.INotifyPropertyChanged
     {
+        private double _brightness = brightness;
         public RgbDevice Device { get; } = device;
         public bool Enabled { get; set; } = enabled;
         public string Label => $"{Device.Name}  ({Device.LedCount} LEDs)";
+        public string BrightnessName => $"Brightness of {Device.Name}";
+        public double Brightness
+        {
+            get => _brightness;
+            set
+            {
+                _brightness = value;
+                PropertyChanged?.Invoke(this, new(nameof(BrightnessText)));
+            }
+        }
+        public string BrightnessText => $"{_brightness * 100:0}%";
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
     }
 
     private readonly List<Ellipse> _dots = new();
@@ -319,7 +332,10 @@ public partial class MainWindow
     {
         var devices = _app.Engine.Devices;
         DeviceList.ItemsSource = _app.Engine.ReadLayout(layout => devices.Select(d =>
-            new DeviceRow(d, layout.Find(d.Name, d.Location)?.Enabled ?? true)).ToList());
+        {
+            var dl = layout.Find(d.Name, d.Location);
+            return new DeviceRow(d, dl?.Enabled ?? true, dl?.Brightness ?? 1);
+        }).ToList());
 
         var prevDev = (GroupDeviceBox.SelectedItem as RgbDevice)?.Index;
         GroupDeviceBox.ItemsSource = devices;
@@ -336,6 +352,46 @@ public partial class MainWindow
             if (dl != null) dl.Enabled = row.Enabled;
         });
         _app.SaveSettings();
+    }
+
+    private void DeviceBrightness_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not DeviceRow row) return;
+        double v = Math.Round(e.NewValue, 2);
+        row.Brightness = v;
+        _app.Engine.EditLayout(layout =>
+        {
+            var dl = layout.Find(row.Device.Name, row.Device.Location);
+            if (dl != null) dl.Brightness = v;
+        });
+    }
+
+    /// <summary>Saves once the slider is let go, not on every step of a drag.</summary>
+    private void DeviceBrightness_Commit(object sender, RoutedEventArgs e) => _app.SaveSettings();
+
+    // ---------- fan map export ----------
+
+    private string FanMapText() => _app.Engine.ReadLayout(l => FanMapReport.Build(_app.Engine.Devices, l));
+
+    private void CopyFanMap_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(FanMapText());
+            FanMapCopiedText.Text = "Copied. Paste it into a chat with Ctrl+V.";
+        }
+        catch (Exception ex)
+        {
+            FanMapCopiedText.Text = "Couldn't use the clipboard: " + ex.Message;
+        }
+    }
+
+    private void SaveFanMap_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog { FileName = "RgbSync fan map.txt", Filter = "Text file|*.txt" };
+        if (dlg.ShowDialog(this) != true) return;
+        System.IO.File.WriteAllText(dlg.FileName, FanMapText());
+        FanMapCopiedText.Text = "Saved to " + dlg.FileName;
     }
 
     private void ResetDevice_Click(object sender, RoutedEventArgs e)

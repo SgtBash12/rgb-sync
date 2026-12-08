@@ -40,6 +40,8 @@ public sealed class DeviceLayout
     /// <summary>OpenRGB location string; used to tell identical devices (like two RAM sticks) apart.</summary>
     public string Location { get; set; } = "";
     public bool Enabled { get; set; } = true;
+    /// <summary>Brightness of this device relative to the others (0..1), for parts that look brighter than the rest.</summary>
+    public double Brightness { get; set; } = 1.0;
     public List<LedGroup> Groups { get; set; } = new();
 }
 

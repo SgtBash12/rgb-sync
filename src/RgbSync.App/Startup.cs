@@ -111,4 +111,60 @@ public static class Startup
             WorkingDirectory = Path.GetDirectoryName(openRgbExe) ?? "",
         });
     }
+
+    /// <summary>True when the "OpenRGB server (RgbSync)" sign-in task exists.</summary>
+    public static bool OpenRgbTaskExists
+    {
+        get
+        {
+            try
+            {
+                using var p = Process.Start(new ProcessStartInfo("schtasks.exe", $"/Query /TN \"{OpenRgbTaskName}\"")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                });
+                return p != null && p.WaitForExit(5000) && p.ExitCode == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+    }
+
+    private static string StartMenuShortcut => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Programs), "RgbSync.lnk");
+
+    public static bool StartMenuShortcutExists => File.Exists(StartMenuShortcut);
+
+    /// <summary>Creates (or points to the current exe) the Start menu shortcut, so RgbSync can be found by typing its name.</summary>
+    public static void CreateStartMenuShortcut()
+    {
+        var type = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("Windows Script Host is not available.");
+        dynamic shell = Activator.CreateInstance(type)!;
+        try
+        {
+            dynamic link = shell.CreateShortcut(StartMenuShortcut);
+            link.TargetPath = ExePath;
+            link.WorkingDirectory = Path.GetDirectoryName(ExePath) ?? "";
+            link.Description = "RgbSync: lighting for the whole PC";
+            link.IconLocation = ExePath + ",0";
+            link.Save();
+            System.Runtime.InteropServices.Marshal.FinalReleaseComObject(link);
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.FinalReleaseComObject(shell);
+        }
+    }
+
+    /// <summary>When the exe has moved, the Start menu shortcut is pointed at the new place. Silent.</summary>
+    public static void RefreshStartMenuShortcut()
+    {
+        if (!StartMenuShortcutExists) return;
+        try { CreateStartMenuShortcut(); } catch { /* keep the old one */ }
+    }
 }

@@ -61,6 +61,12 @@ public partial class App : Application
         base.OnStartup(e);
 
         _singleInstance = new Mutex(true, @"Local\RgbSync.SingleInstance", out bool first);
+        if (!first && e.Args.Contains("--restarted"))
+        {
+            // Restarted by RgbSync itself (after restoring a backup): wait for the old copy to finish closing.
+            try { first = _singleInstance.WaitOne(TimeSpan.FromSeconds(15)); }
+            catch (AbandonedMutexException) { first = true; }
+        }
         if (!first)
         {
             MessageBox.Show("RgbSync is already running. Look for its icon in the system tray.", "RgbSync");
@@ -68,13 +74,29 @@ public partial class App : Application
             return;
         }
 
+        Log.Folder = Store.Folder;
         DispatcherUnhandledException += (_, args) =>
         {
-            MessageBox.Show(args.Exception.Message, "RgbSync error", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Log.Error("Unhandled error in the window", args.Exception);
+            MessageBox.Show(args.Exception.Message + "\n\nSettings → About → Copy diagnostics puts the details on the clipboard.",
+                "RgbSync error", MessageBoxButton.OK, MessageBoxImage.Warning);
             args.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            Log.Error("RgbSync crashed", args.ExceptionObject as Exception);
+            // Leave the case on a calm, known colour instead of a frozen frame.
+            try { Engine?.Stop(applyFallback: true); } catch { }
+        };
+        System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            Log.Error("Background task failed", args.Exception);
+            args.SetObserved();
         };
 
         Settings = Store.LoadSettings();
+        BackupOnVersionChange();
+        Log.Info($"RgbSync {Version} started");
         if (!Store.ListProfiles().Contains(Settings.ActiveProfile))
             Settings.ActiveProfile = Store.ListProfiles().First();
         CurrentEffect = Store.LoadProfile(Settings.ActiveProfile);
@@ -91,6 +113,7 @@ public partial class App : Application
         Engine.Connected += (_, _) => Dispatcher.BeginInvoke(SaveSettings);
         Engine.StatusChanged += (_, s) => Dispatcher.BeginInvoke(() =>
         {
+            if (!s.StartsWith("Running", StringComparison.Ordinal)) Log.Info("Status: " + s);
             if (_tray != null) _tray.Text = Truncate("RgbSync: " + s, 63);
         });
 
@@ -131,8 +154,43 @@ public partial class App : Application
         StartSignalWatcher();
         ApplyHotkeys();
 
-        bool minimized = e.Args.Contains("--minimized") && Settings.StartMinimized;
+        global::RgbSync.App.Startup.RefreshStartMenuShortcut();
+        bool minimized = e.Args.Contains("--minimized") && Settings.StartMinimized && Settings.SetupDone;
         if (!minimized) ShowWindow();
+    }
+
+    public static string Version => typeof(App).Assembly.GetName().Version?.ToString(3) ?? "?";
+
+    /// <summary>Before a new version touches the settings for the first time, keep a copy of them.</summary>
+    private void BackupOnVersionChange()
+    {
+        if (Settings.LastVersion == Version) return;
+        try
+        {
+            var dir = Store.Backup(Settings.LastVersion);
+            if (dir != null) Log.Info($"Backed up settings from {(Settings.LastVersion == "" ? "an older version" : Settings.LastVersion)} to {dir}");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Settings backup failed", ex);
+        }
+        Settings.LastVersion = Version;
+        Store.SaveSettings(Settings);
+    }
+
+    /// <summary>Puts a backup back and restarts RgbSync so everything reloads from it.</summary>
+    public void RestoreBackup(string folder)
+    {
+        Store.Restore(folder);
+        Log.Info("Restored settings from " + folder);
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restarted") { UseShellExecute = false });
+        ExitApp(save: false);
+    }
+
+    public void SetupFinished()
+    {
+        Settings.SetupDone = true;
+        SaveSettings();
     }
 
     // ---------- effects and profiles ----------
@@ -415,11 +473,15 @@ public partial class App : Application
 
     /// <param name="lightsOff">True when Windows is shutting down, restarting or signing out: leave the lights off
     /// instead of on the fallback colour.</param>
-    public void ExitApp(bool lightsOff = false)
+    public void ExitApp(bool lightsOff = false, bool save = true)
     {
         if (_exiting) return;
         _exiting = true;
-        try { SaveSettings(); } catch { /* never block exit */ }
+        Log.Info(lightsOff ? "Windows is shutting down: lights off" : "Exit");
+        if (save)
+        {
+            try { SaveSettings(); } catch { /* never block exit */ }
+        }
         _scheduleTimer?.Stop();
         _focusTimer?.Stop();
         _signals?.Dispose();

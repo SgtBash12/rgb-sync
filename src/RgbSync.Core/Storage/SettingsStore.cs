@@ -45,6 +45,12 @@ public sealed class AppSettings
     /// <summary>Start OpenRGB (through its sign-in task, no prompt) whenever RgbSync can't reach it.</summary>
     public bool AutoStartOpenRgb { get; set; } = true;
 
+    /// <summary>The first-start guide was finished or skipped.</summary>
+    public bool SetupDone { get; set; }
+
+    /// <summary>RgbSync version that last saved these settings; a different version triggers a backup first.</summary>
+    public string LastVersion { get; set; } = "";
+
     /// <summary>Dim the lights after a while without keyboard or mouse input.</summary>
     public bool IdleEnabled { get; set; } = true;
     public int IdleMinutes { get; set; } = 10;
@@ -141,6 +147,51 @@ public sealed class SettingsStore
         return s;
     }
 
+    public string BackupsFolder => Path.Combine(Folder, "backups");
+
+    /// <summary>
+    /// Copies settings.json and the profiles into backups/&lt;date&gt; from &lt;oldVersion&gt;. Keeps the newest <paramref name="keep"/> backups.
+    /// Returns the backup folder, or null when there was nothing to back up.
+    /// </summary>
+    public string? Backup(string fromVersion, int keep = 5)
+    {
+        if (!File.Exists(SettingsPath)) return null;
+        string label = string.IsNullOrWhiteSpace(fromVersion) ? "older" : fromVersion;
+        foreach (var c in Path.GetInvalidFileNameChars()) label = label.Replace(c, '_');
+        var dir = Path.Combine(BackupsFolder, $"{DateTime.Now:yyyy-MM-dd_HHmmss} from {label}");
+        Directory.CreateDirectory(Path.Combine(dir, "profiles"));
+        File.Copy(SettingsPath, Path.Combine(dir, "settings.json"), overwrite: true);
+        foreach (var f in Directory.GetFiles(ProfilesFolder, "*.json"))
+            File.Copy(f, Path.Combine(dir, "profiles", Path.GetFileName(f)), overwrite: true);
+        var marker = Path.Combine(Folder, "builtins.txt");
+        if (File.Exists(marker)) File.Copy(marker, Path.Combine(dir, "builtins.txt"), overwrite: true);
+
+        foreach (var old in ListBackups().Skip(keep))
+        {
+            try { Directory.Delete(old, recursive: true); } catch { /* keep it if it's in use */ }
+        }
+        return dir;
+    }
+
+    /// <summary>Backup folders, newest first.</summary>
+    public IReadOnlyList<string> ListBackups() =>
+        Directory.Exists(BackupsFolder)
+            ? Directory.GetDirectories(BackupsFolder).OrderByDescending(d => Path.GetFileName(d), StringComparer.Ordinal).ToList()
+            : new List<string>();
+
+    /// <summary>Puts a backup back: settings.json and profiles are replaced by the backup's copies.</summary>
+    public void Restore(string backupFolder)
+    {
+        var settings = Path.Combine(backupFolder, "settings.json");
+        if (!File.Exists(settings)) throw new FileNotFoundException("This backup has no settings file.", settings);
+        foreach (var f in Directory.GetFiles(ProfilesFolder, "*.json")) File.Delete(f);
+        foreach (var f in Directory.GetFiles(Path.Combine(backupFolder, "profiles"), "*.json"))
+            File.Copy(f, Path.Combine(ProfilesFolder, Path.GetFileName(f)), overwrite: true);
+        var marker = Path.Combine(backupFolder, "builtins.txt");
+        if (File.Exists(marker)) File.Copy(marker, Path.Combine(Folder, "builtins.txt"), overwrite: true);
+        WriteAtomic(SettingsPath, File.ReadAllText(settings));
+    }
+
     public void SaveSettings(AppSettings settings) => WriteAtomic(SettingsPath, JsonSerializer.Serialize(settings, Json));
 
     public IReadOnlyList<string> ListProfiles()
@@ -215,6 +266,7 @@ public static class BuiltInProfiles
         ["Ocean wave"] = new() { Type = EffectType.Wave, Colors = new() { "#0050FF", "#00E0FF", "#0020A0" }, Speed = 0.2, Scale = 1, Direction = 180 },
         ["Rainbow sweep"] = new() { Type = EffectType.Rainbow, Speed = 0.15, Scale = 1, Direction = 180 },
         ["Arctic white"] = new() { Type = EffectType.Static, Colors = new() { "#FFFFFF" } },
+        ["Ice breathing"] = new() { Type = EffectType.Breathing, Colors = new() { "#0A3DFF", "#1E90FF", "#66CCFF", "#BDE8FF", "#FFFFFF" }, Speed = 0.15 },
         ["Calm breathing"] = new() { Type = EffectType.Breathing, Colors = new() { "#00A0FF", "#FFFFFF" }, Speed = 0.12 },
         ["Fan spin"] = new() { Type = EffectType.Spin, Colors = new() { "#00E0FF", "#8000FF" }, Speed = 0.8, TailLength = 0.6 },
         ["Screen sync"] = new() { Type = EffectType.Screen, ScreenMode = ScreenMode.Map, Smoothing = 0.75, Saturation = 1.4 },

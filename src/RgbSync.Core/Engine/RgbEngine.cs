@@ -33,6 +33,7 @@ public sealed class RgbEngine : IDisposable
 
     private IReadOnlyList<RgbDevice> _devices = Array.Empty<RgbDevice>();
     private List<LedPoint> _points = new();
+    private readonly Dictionary<int, double> _deviceBrightness = new();
     private readonly Dictionary<int, Rgb[]> _frame = new();
     private readonly Dictionary<int, Rgb[]> _lastSent = new();
     private readonly Dictionary<int, long> _lastSentAt = new();
@@ -296,6 +297,9 @@ public sealed class RgbEngine : IDisposable
     private void Rebuild()
     {
         _points = LayoutBuilder.Build(_devices, _layout);
+        _deviceBrightness.Clear();
+        foreach (var dev in _devices)
+            _deviceBrightness[dev.Index] = Math.Clamp(_layout.Find(dev.Name, dev.Location)?.Brightness ?? 1, 0, 1);
         _frame.Clear();
         _output.Clear();
         foreach (var dev in EnabledDevices())
@@ -349,7 +353,7 @@ public sealed class RgbEngine : IDisposable
                 var p = _points[i];
                 var c = _effect.Evaluate(p, t);
                 if (flashWeight > 0) c = Rgb.Lerp(c, flashColor, flashWeight);
-                c = c.Scale(bright);
+                c = c.Scale(bright * (_deviceBrightness.TryGetValue(p.Device, out var db) ? db : 1));
                 colors[i] = c;
                 if (_frame.TryGetValue(p.Device, out var buf) && p.Led < buf.Length) buf[p.Led] = c;
             }

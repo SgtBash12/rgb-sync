@@ -48,6 +48,7 @@
             <DockPanel Margin="10,12,6,12">
                 <TextBlock x:Name="VersionText" DockPanel.Dock="Bottom" Foreground="{StaticResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="6,0"/>
                 <StackPanel>
+                    <RadioButton x:Name="NavStart" Style="{StaticResource NavButton}" GroupName="Nav" Content="Get started" Checked="Nav_Checked" Visibility="Collapsed"/>
                     <RadioButton x:Name="NavEffects" Style="{StaticResource NavButton}" GroupName="Nav" Content="Effects" IsChecked="True" Checked="Nav_Checked" ToolTip="Alt+1"/>
                     <RadioButton x:Name="NavCase" Style="{StaticResource NavButton}" GroupName="Nav" Content="Case map" Checked="Nav_Checked" ToolTip="Alt+2"/>
                     <RadioButton x:Name="NavAuto" Style="{StaticResource NavButton}" GroupName="Nav" Content="Automation" Checked="Nav_Checked" ToolTip="Alt+3"/>
@@ -57,6 +58,52 @@
 
             <!-- PAGES -->
             <Grid Grid.Column="1" Margin="6,12,6,12">
+
+                <!-- GET STARTED -->
+                <ScrollViewer x:Name="StartPage" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="Welcome to RgbSync" Style="{StaticResource Heading}" FontSize="18" Margin="0,0,0,4"/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12"
+                                   Text="Five short steps and the whole PC lights up together. Each step shows a green tick when it's done. You can come back here any time from Settings."/>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock x:Name="Step1Title" Text="1. Connect to OpenRGB" Style="{StaticResource Heading}"/>
+                                <TextBlock x:Name="Step1Text" Style="{StaticResource Hint}"/>
+                                <Button x:Name="Step1Button" Content="Start OpenRGB" Click="Fix_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock x:Name="Step2Title" Text="2. Start OpenRGB with Windows" Style="{StaticResource Heading}"/>
+                                <TextBlock x:Name="Step2Text" Style="{StaticResource Hint}"
+                                           Text="Adds a Windows task that starts OpenRGB in the background at sign-in, and a firewall rule so only this PC can control the lights. One administrator prompt."/>
+                                <Button Content="Set it up" Click="CreateOpenRgbTask_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock x:Name="Step3Title" Text="3. Start RgbSync with Windows" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Hint}" Text="RgbSync starts in the tray when you sign in, and you can find it in the Start menu by typing RgbSync."/>
+                                <Button Content="Do both" Click="SetupAutostart_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock x:Name="Step4Title" Text="4. Find your fans" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Hint}" Text="RgbSync lights one fan at a time and you click where it sits. Takes about two minutes."/>
+                                <Button Content="Find my fans" Click="SetupFans_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock x:Name="Step5Title" Text="5. Pick a look" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Hint}" Text="Choose a profile or build your own effect."/>
+                                <Button Content="Go to effects" Click="SetupEffects_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Button Content="I'm done" Style="{StaticResource Primary}" HorizontalAlignment="Left" Click="SetupDone_Click" Margin="0,4,0,12"/>
+                    </StackPanel>
+                </ScrollViewer>
 
                 <!-- EFFECTS -->
                 <Grid x:Name="EffectsPage">
@@ -122,7 +169,7 @@
                                            Help="How fast the effect moves. 0 stands still."/>
                             <c:ValueSlider x:Name="ScaleSlider" Label="Size" Minimum="0.1" Maximum="4" SmallChange="0.05" LargeChange="0.25" Default="1"
                                            Format="0.00" Unit="× across the case" Help="How many times your colours repeat across the case. 1 = the whole palette once."/>
-                            <c:ValueSlider x:Name="DirectionSlider" Label="Direction" Minimum="0" Maximum="359" SmallChange="1" LargeChange="45" Default="0"
+                            <c:ValueSlider x:Name="DirectionSlider" Label="Direction" Minimum="0" Maximum="359" SmallChange="1" LargeChange="45" Default="0" Format="0" Unit="°"
                                            Help="Which way the colours travel. 0° moves towards the front of the case, 90° downwards."/>
                             <c:ValueSlider x:Name="TailSlider" Label="Tail length" Minimum="0.05" Maximum="1" SmallChange="0.01" LargeChange="0.1" Default="0.35"
                                            DisplayScale="100" Format="0" Unit="% of the ring" Help="How long the spinning comet's tail is."/>
@@ -200,8 +247,13 @@
                                                 ToolTip="Arctic P12 Pro and P14 Pro A-RGB fans have 12 LEDs. If a step lights only part of a fan, or a bit of the next one, use Fewer or More LEDs during the setup."/>
                                     </StackPanel>
                                     <TextBlock x:Name="FinderResult" Style="{StaticResource Hint}" Margin="0,10,0,0" Visibility="Collapsed"/>
-                                    <Button x:Name="StartFinderButton" Content="Start" Style="{StaticResource Primary}" HorizontalAlignment="Left"
-                                            Margin="0,12,0,0" Click="StartFinder_Click"/>
+                                    <WrapPanel Margin="0,12,0,0">
+                                        <Button x:Name="StartFinderButton" Content="Start" Style="{StaticResource Primary}" Click="StartFinder_Click" Margin="0,0,6,6"/>
+                                        <Button Content="Copy fan map" Click="CopyFanMap_Click" Margin="0,0,6,6"
+                                                ToolTip="Copies which fan is on which header as text, ready to paste into a chat"/>
+                                        <Button Content="Save fan map…" Click="SaveFanMap_Click" Margin="0,0,6,6"/>
+                                    </WrapPanel>
+                                    <TextBlock x:Name="FanMapCopiedText" Style="{StaticResource Hint}"/>
                                 </StackPanel>
 
                                 <StackPanel x:Name="FinderSteps" Visibility="Collapsed">
@@ -258,11 +310,23 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="Devices" Style="{StaticResource Heading}"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="Untick a device to leave it out of the effects. The keyboard and mouse sit below the case on the map, so effects carry on across the desk. If the mouse stays dark, close Razer Synapse: it holds the mouse the way RGB Fusion held the board."/>
+                                <TextBlock Style="{StaticResource Hint}" Text="Untick a device to leave it out of the effects. The slider sets how bright it is compared with the rest, for example to tone down RAM that outshines the fans. The keyboard and mouse sit below the case on the map, so effects carry on across the desk. If the mouse stays dark, close Razer Synapse: it holds the mouse the way RGB Fusion held the board."/>
                                 <ItemsControl x:Name="DeviceList" Margin="0,4,0,0" Focusable="False">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <CheckBox IsChecked="{Binding Enabled}" Content="{Binding Label}" Click="DeviceEnabled_Click"/>
+                                            <Grid Margin="0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="110"/>
+                                                    <ColumnDefinition Width="40"/>
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox IsChecked="{Binding Enabled}" Content="{Binding Label}" Click="DeviceEnabled_Click"/>
+                                                <Slider Grid.Column="1" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1" VerticalAlignment="Center"
+                                                        Value="{Binding Brightness, Mode=OneTime}" ValueChanged="DeviceBrightness_Changed"
+                                                        PreviewMouseUp="DeviceBrightness_Commit" KeyUp="DeviceBrightness_Commit"
+                                                        AutomationProperties.Name="{Binding BrightnessName}" ToolTip="Brightness of this device"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding BrightnessText}" TextAlignment="Right" VerticalAlignment="Center"/>
+                                            </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -407,7 +471,7 @@
                             <StackPanel>
                                 <TextBlock Text="Transitions" Style="{StaticResource Heading}"/>
                                 <c:ValueSlider x:Name="TransitionSlider" Label="Transition time" Minimum="0" Maximum="0.5" SmallChange="0.01" LargeChange="0.05"
-                                               Default="0.1" Help="How quickly a light can go from off to fully on. Short is crisp and responsive; longer is softer and calmer."/>
+                                               Default="0.1" DisplayScale="1000" Format="0" Unit="ms" Help="How quickly a light can go from off to fully on. Short is crisp and responsive; longer is softer and calmer."/>
                             </StackPanel>
                         </Border>
 
@@ -444,8 +508,32 @@
                                     <TextBlock x:Name="FallbackText" VerticalAlignment="Center" Margin="10,0,0,0"/>
                                 </StackPanel>
                                 <Button Content="Open settings folder" HorizontalAlignment="Left" Click="OpenFolder_Click" Margin="0,14,0,0"/>
+                                <TextBlock Text="Settings backups" Style="{StaticResource Label}"/>
+                                <TextBlock Style="{StaticResource Hint}" Text="RgbSync keeps a copy of your settings and profiles before each new version first starts (the last 5)."/>
+                                <DockPanel Margin="0,6,0,0">
+                                    <Button DockPanel.Dock="Right" Content="Restore…" Click="RestoreBackup_Click" Margin="6,0,0,0"/>
+                                    <ComboBox x:Name="BackupBox" MinHeight="32" AutomationProperties.Name="Settings backup"/>
+                                </DockPanel>
                             </StackPanel>
                         </Expander>
+
+                        <Border Style="{StaticResource Card}" Margin="0,12,0,12">
+                            <StackPanel>
+                                <TextBlock Text="About" Style="{StaticResource Heading}"/>
+                                <TextBlock x:Name="AboutText" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0"
+                                           Text="Lighting for the whole PC, built on OpenRGB (GPL-2.0). Your settings stay on this PC."/>
+                                <WrapPanel Margin="0,10,0,0">
+                                    <Button Content="Release notes" Click="ReleaseNotes_Click" Margin="0,0,6,6"/>
+                                    <Button Content="Copy diagnostics" Click="CopyDiagnostics_Click" Margin="0,0,6,6"
+                                            ToolTip="Copies a short report (version, devices, fan map, recent errors) to paste into a chat"/>
+                                    <Button Content="Open log" Click="OpenLog_Click" Margin="0,0,6,6"/>
+                                    <Button x:Name="ShortcutButton" Content="Add to Start menu" Click="Shortcut_Click" Margin="0,0,6,6"/>
+                                    <Button Content="Show the first-start guide" Click="ShowGuide_Click" Margin="0,0,6,6"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="AboutStatus" Style="{StaticResource Hint}"/>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>

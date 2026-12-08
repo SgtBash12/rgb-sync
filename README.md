@@ -28,6 +28,12 @@ RgbSync never writes to the hardware directly.
   effects and automatic profiles.
 - **Keyboard and mouse** (Corsair Strafe MK.2, Razer DeathAdder Elite) join the effects, placed below the case on
   the map. Keys use OpenRGB's key matrix, so waves sweep across the keyboard. Close Razer Synapse if the mouse stays dark.
+- **Get started guide** on first start: connect OpenRGB, start with Windows, find your fans, pick a look.
+- **Brightness per device** (Case map → Devices), for RAM or a logo that outshines the fans.
+- **Type exact values** into the box next to every slider.
+- **Copy fan map** (Case map) and **Copy diagnostics** (Settings → About) put a readable report on the clipboard.
+- **Settings backups** before each new version first starts, with Restore under Settings → Advanced.
+- **Error log** in `%APPDATA%\RgbSync\log.txt`. On a crash the lights are left on the fallback colour.
 - **OpenRGB starts by itself** in the background whenever it isn't running (through the sign-in task, no prompt).
 - **Shortcuts:** Ctrl+Alt+→/← profile, Ctrl+Alt+↑/↓ brightness, Ctrl+Alt+F focus, Ctrl+Alt+P pause. Brightness presets in the tray.
 - **Tray app** that starts with Windows, reconnects on its own if OpenRGB restarts, and leaves everything
@@ -61,7 +67,7 @@ RgbSync never writes to the hardware directly.
 
 ## Making a release
 
-Publish a new release on GitHub (for example tag `v0.1.1`). GitHub Actions builds the app and attaches `RgbSync.exe` to it.
+Publish a new release on GitHub from `main` (for example tag `v1.0.1`). GitHub Actions builds the app and attaches `RgbSync.exe` to it.
 
 ## Build from source
 

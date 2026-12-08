@@ -42,11 +42,13 @@ public partial class MainWindow : Window
             if (++_tick % 15 == 0)
             {
                 UpdateStatusBar();
+                if (_tick % 90 == 0) UpdateGuide();
                 UpdateMetricNow();
             }
         };
         _timer.Start();
         UpdateStatusBar();
+        InitGuide();
 
         PreviewKeyDown += Window_PreviewKeyDown;
         Closing += MainWindow_Closing;
@@ -92,6 +94,7 @@ public partial class MainWindow : Window
     private void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return;
+        StartPage.Visibility = Show(NavStart.IsChecked == true);
         EffectsPage.Visibility = Show(NavEffects.IsChecked == true);
         CasePage.Visibility = Show(NavCase.IsChecked == true);
         AutoPage.Visibility = Show(NavAuto.IsChecked == true);
@@ -141,6 +144,8 @@ public partial class MainWindow : Window
         StatusDot.Fill = (Brush)FindResource(connected ? "Good" : engine.Status.StartsWith("Connecting", StringComparison.Ordinal) ? "Warn" : "Bad");
         FixButton.Visibility = Show(!connected);
         FixButton.Content = File.Exists(_app.Settings.OpenRgbPath) ? "Start OpenRGB" : "Find OpenRGB…";
+        Step1Button.Content = FixButton.Content;
+        Step1Button.Visibility = Show(!connected);
         PauseToggle.IsChecked = engine.Paused;
         FocusToggle.IsChecked = _app.FocusMode;
 

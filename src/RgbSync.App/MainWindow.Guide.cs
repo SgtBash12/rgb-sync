@@ -1,0 +1,147 @@
+using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+
+namespace RgbSync.App;
+
+/// <summary>First-start guide and the About card.</summary>
+public partial class MainWindow
+{
+    private void InitGuide()
+    {
+        AboutText.Text = $"RgbSync {App.Version}";
+        ShortcutButton.Content = Startup.StartMenuShortcutExists ? "Update Start menu shortcut" : "Add to Start menu";
+        BackupBox.ItemsSource = _app.Store.ListBackups().Select(System.IO.Path.GetFileName).ToList();
+        BackupBox.SelectedIndex = 0;
+        if (!_app.Settings.SetupDone)
+        {
+            NavStart.Visibility = Visibility.Visible;
+            NavStart.IsChecked = true;
+        }
+        UpdateGuide();
+    }
+
+    private void UpdateGuide()
+    {
+        if (NavStart.Visibility != Visibility.Visible) return;
+        bool connected = _app.Engine.IsConnected;
+        Step1Text.Text = connected
+            ? $"Connected. OpenRGB sees {_app.Engine.Devices.Count} devices."
+            : "RgbSync controls the lights through OpenRGB. Start it here, or pick OpenRGB.exe if RgbSync can't find it.";
+        Tick(Step1Title, connected);
+        Tick(Step2Title, Startup.OpenRgbTaskExists);
+        Tick(Step3Title, Startup.IsEnabled && Startup.StartMenuShortcutExists);
+        bool fans = _app.Engine.ReadLayout(l => l.Devices.SelectMany(d => d.Groups).Any(g => g.Shape == Core.Model.GroupShape.Ring));
+        Tick(Step4Title, fans);
+    }
+
+    private void Tick(System.Windows.Controls.TextBlock title, bool done)
+    {
+        var text = title.Text.TrimStart('✓', ' ');
+        title.Text = done ? "✓ " + text : text;
+        title.Foreground = (Brush)FindResource(done ? "Good" : "Fg");
+    }
+
+    private void SetupAutostart_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Startup.SetEnabled(true);
+            AutostartBox.IsChecked = true;
+            Startup.CreateStartMenuShortcut();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Autostart or shortcut setup failed", ex);
+            MessageBox.Show(this, ex.Message, "RgbSync");
+        }
+        UpdateGuide();
+    }
+
+    private void SetupFans_Click(object sender, RoutedEventArgs e)
+    {
+        NavCase.IsChecked = true;
+        StartFinder_Click(sender, e);
+    }
+
+    private void SetupEffects_Click(object sender, RoutedEventArgs e) => NavEffects.IsChecked = true;
+
+    private void SetupDone_Click(object sender, RoutedEventArgs e)
+    {
+        _app.SetupFinished();
+        NavEffects.IsChecked = true;
+        NavStart.Visibility = Visibility.Collapsed;
+    }
+
+    private void ShowGuide_Click(object sender, RoutedEventArgs e)
+    {
+        NavStart.Visibility = Visibility.Visible;
+        NavStart.IsChecked = true;
+        UpdateGuide();
+    }
+
+    // ---------- About ----------
+
+    private void ReleaseNotes_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo("https://github.com/SgtBash12/rgb-sync/releases") { UseShellExecute = true });
+
+    private void CopyDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(Diagnostics.Build(_app));
+            AboutStatus.Text = "Diagnostics copied. Paste them into a chat with Ctrl+V.";
+        }
+        catch (Exception ex)
+        {
+            AboutStatus.Text = "Couldn't use the clipboard: " + ex.Message;
+        }
+    }
+
+    private void OpenLog_Click(object sender, RoutedEventArgs e)
+    {
+        if (!System.IO.File.Exists(Log.FilePath)) Log.Info("Log opened");
+        Process.Start(new ProcessStartInfo("notepad.exe", $"\"{Log.FilePath}\"") { UseShellExecute = true });
+    }
+
+    private void Shortcut_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Startup.CreateStartMenuShortcut();
+            ShortcutButton.Content = "Update Start menu shortcut";
+            AboutStatus.Text = "RgbSync is in the Start menu. Type RgbSync to find it.";
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Start menu shortcut failed", ex);
+            AboutStatus.Text = "Couldn't add the shortcut: " + ex.Message;
+        }
+    }
+
+    private void RestoreBackup_Click(object sender, RoutedEventArgs e)
+    {
+        if (BackupBox.SelectedItem is not string name)
+        {
+            MessageBox.Show(this, "There are no backups yet. One is made the first time a new version starts.", "RgbSync");
+            return;
+        }
+        if (MessageBox.Show(this,
+                $"Replace your current settings and profiles with the backup \"{name}\"?\n\nRgbSync restarts afterwards. Your current settings are backed up first.",
+                "RgbSync", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        try
+        {
+            _app.SaveSettings();
+            var folder = _app.Store.ListBackups().First(b => System.IO.Path.GetFileName(b) == name);
+            _app.Store.Backup(App.Version + " before restore", keep: int.MaxValue);
+            _app.RestoreBackup(folder);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Restore failed", ex);
+            MessageBox.Show(this, "The backup couldn't be restored: " + ex.Message, "RgbSync");
+        }
+    }
+}

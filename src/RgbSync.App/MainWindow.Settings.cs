@@ -23,7 +23,7 @@ public partial class MainWindow
             if (!_loading) Dispatcher.BeginInvoke(SaveAutoRules, DispatcherPriority.Background);
         };
         FpsBox.ItemsSource = new[] { 15, 20, 30, 45, 60 };
-        TransitionSlider.Describe = v => v <= 0 ? "instant" : $"{v * 1000:0} ms";
+        TransitionSlider.Describe = v => v <= 0 ? "(instant)" : "";
         TransitionSlider.ValueChanged += (_, _) =>
         {
             _app.ApplyTransition(Math.Round(TransitionSlider.Value, 2));

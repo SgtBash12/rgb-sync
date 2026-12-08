@@ -75,7 +75,7 @@ public partial class MainWindow
         ScreenModeBox.ItemsSource = Enum.GetValues<ScreenMode>();
         MetricBox.ItemsSource = Enum.GetValues<MetricKind>();
         KeyframeGrid.ItemsSource = _keyframes;
-        DirectionSlider.Describe = v => $"{v:0}° ({DirectionName(v)})";
+        DirectionSlider.Describe = v => $"({DirectionName(v)})";
         foreach (var s in EffectSliders) s.ValueChanged += (_, _) => EditorChanged();
 
         LoadProfileList();

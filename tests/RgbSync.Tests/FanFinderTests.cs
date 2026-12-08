@@ -197,3 +197,68 @@ public class DeskTests
         Assert.Equal(0, engine.LastFrame!.Colors[0].R);
     }
 }
+
+public class V1Tests
+{
+    [Fact]
+    public void FanMapReportListsFansPerHeader()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        var f = new FanFinder(pc.Devices);
+        f.NothingLit();
+        f.Assign("Front fan 1 (top)");
+        f.Assign("Front fan 2 (middle)");
+        f.NothingLit();
+        f.NothingLit();
+        var layout = new LayoutConfig();
+        DefaultLayout.Fill(layout, pc.Devices);
+        FanFinder.Apply(layout, pc.Devices, f.Found, f.WalkedHeaders());
+        var text = FanMapReport.Build(pc.Devices, layout);
+        Assert.Contains("ARGB_V2_1 (48 LEDs): nothing connected", text);
+        Assert.Contains("1. Front fan 1 (top), LEDs 1-12", text);
+        Assert.Contains("2. Front fan 2 (middle), LEDs 13-24", text);
+    }
+
+    [Fact]
+    public void DeviceBrightnessScalesOnlyThatDevice()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        pc.Connect();
+        var engine = new RgbEngine(pc, new LayoutConfig(), new EffectSettings { Type = EffectType.Static, Colors = new() { "#FFFFFF" } }) { SafeTransitions = false };
+        DefaultLayout.Fill(engine.Layout, pc.Devices);
+        typeof(RgbEngine).GetField("_devices", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(engine, pc.Devices);
+        engine.EditLayout(l => l.Find(pc.Devices[0].Name, pc.Devices[0].Location)!.Brightness = 0.5);
+        engine.Render(0);
+        var fr = engine.LastFrame!;
+        var ram0 = fr.Points.Select((p, i) => (p, c: fr.Colors[i])).First(x => x.p.Device == 0).c;
+        var board = fr.Points.Select((p, i) => (p, c: fr.Colors[i])).First(x => x.p.Device == 3).c;
+        Assert.InRange(ram0.R, 126, 129);
+        Assert.Equal(255, board.R);
+    }
+
+    [Fact]
+    public void BackupAndRestoreRoundTrip()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "rgbsync-test-" + Guid.NewGuid());
+        try
+        {
+            var store = new RgbSync.Core.Storage.SettingsStore(dir);
+            var s = store.LoadSettings();
+            s.Brightness = 0.42;
+            store.SaveSettings(s);
+            Assert.Contains("Ice breathing", store.ListProfiles());
+            var backup = store.Backup("0.5.0");
+            Assert.NotNull(backup);
+            s.Brightness = 0.9;
+            store.SaveSettings(s);
+            store.DeleteProfile("Ice breathing");
+            store.Restore(backup!);
+            Assert.Equal(0.42, store.LoadSettings().Brightness);
+            Assert.Contains("Ice breathing", store.ListProfiles());
+            for (int i = 0; i < 7; i++) { store.Backup("x" + i); Thread.Sleep(1100); if (i > 1) break; }
+            Assert.True(store.ListBackups().Count <= 5);
+        }
+        finally { try { Directory.Delete(dir, true); } catch { } }
+    }
+}
