@@ -262,3 +262,23 @@ public class V1Tests
         finally { try { Directory.Delete(dir, true); } catch { } }
     }
 }
+
+public class GpuThrottleTests
+{
+    [Fact]
+    public void GpuGetsFewerUpdatesThanTheFans()
+    {
+        var pc = FakeBackend.ChristiansPc();
+        var sends = new Dictionary<int, int>();
+        using var engine = new RgbEngine(pc, new LayoutConfig(), new EffectSettings { Type = EffectType.Rainbow, Speed = 1 }) { SafeTransitions = false };
+        engine.Start();
+        Thread.Sleep(300);
+        var start = pc.SendsPerDevice.ToDictionary(k => k.Key, k => k.Value);
+        Thread.Sleep(1000);
+        engine.Stop(applyFallback: false);
+        int gpu = pc.SendsPerDevice[2] - start.GetValueOrDefault(2);
+        int board = pc.SendsPerDevice[3] - start.GetValueOrDefault(3);
+        Assert.InRange(gpu, 3, 10);
+        Assert.True(board > gpu * 2, $"board {board}, gpu {gpu}");
+    }
+}
