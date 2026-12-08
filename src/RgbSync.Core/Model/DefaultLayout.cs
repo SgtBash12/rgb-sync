@@ -31,7 +31,8 @@ public static class DefaultLayout
         new FanSlot("Front fan 3 (bottom)", 0.97, 0.70, 0.02, 0.11),
     };
 
-    public static FanSlot? FindSlot(string name) => Slots.FirstOrDefault(s => s.Name == name);
+    public static FanSlot? FindSlot(string name, IReadOnlyList<FanSlot>? slots = null) =>
+        (slots ?? Slots).FirstOrDefault(s => s.Name == name);
 
     public static LedGroup RingFromSlot(FanSlot slot, int start, int count) => new()
     {

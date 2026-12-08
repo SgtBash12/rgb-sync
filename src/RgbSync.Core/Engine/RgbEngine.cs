@@ -27,6 +27,11 @@ public sealed class RgbEngine : IDisposable
     private LayoutConfig _layout;
     private IEffect _effect;
     private IdentifyTarget? _identify;
+    /// <summary>Points that aren't LEDs on a device (Hue lamps): they get effect colours in the preview frame only.</summary>
+    private IReadOnlyList<(double X, double Y, string Name)> _extra = Array.Empty<(double, double, string)>();
+
+    /// <summary>Device index used for <see cref="SetExtraPoints"/> points in <see cref="LastFrame"/>.</summary>
+    public const int ExtraDevice = -1;
     private bool _paused;
     private bool _blanked;
     private bool _needsRebuild = true;
@@ -140,6 +145,27 @@ public sealed class RgbEngine : IDisposable
     public T ReadLayout<T>(Func<LayoutConfig, T> read)
     {
         lock (_lock) return read(_layout);
+    }
+
+    public void SetExtraPoints(IReadOnlyList<(double X, double Y, string Name)> points)
+    {
+        lock (_lock) { _extra = points.ToList(); _needsRebuild = true; }
+    }
+
+    /// <summary>Colours of the extra points in the last frame, in the order they were set.</summary>
+    public IReadOnlyList<Rgb> ExtraColors()
+    {
+        var f = LastFrame;
+        if (f is null) return Array.Empty<Rgb>();
+        var result = new List<Rgb>();
+        for (int i = 0; i < f.Points.Count && i < f.Colors.Length; i++)
+            if (f.Points[i].Device == ExtraDevice) result.Add(f.Colors[i]);
+        return result;
+    }
+
+    public bool Identifying
+    {
+        get { lock (_lock) return _identify is not null; }
     }
 
     public void SetIdentify(IdentifyTarget? target)
@@ -313,6 +339,8 @@ public sealed class RgbEngine : IDisposable
     private void Rebuild()
     {
         _points = LayoutBuilder.Build(_devices, _layout);
+        for (int i = 0; i < _extra.Count; i++)
+            _points.Add(new LedPoint(ExtraDevice, i, _extra[i].X, _extra[i].Y, 0, _extra[i].Name, false));
         _deviceBrightness.Clear();
         _calm.Clear();
         foreach (var dev in _devices)

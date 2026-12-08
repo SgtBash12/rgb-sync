@@ -105,7 +105,8 @@ public sealed class FanFinder
     /// Every header the finder walked is replaced: its old groups are removed.
     /// </summary>
     public static void Apply(LayoutConfig layout, IReadOnlyList<RgbDevice> devices, IEnumerable<FoundFan> found,
-                             IEnumerable<(string Name, string Location, int Zone)> walkedHeaders)
+                             IEnumerable<(string Name, string Location, int Zone)> walkedHeaders,
+                             IReadOnlyList<FanSlot>? slots = null)
     {
         var fans = found.ToList();
         foreach (var byDevice in walkedHeaders.GroupBy(h => (h.Name, h.Location)))
@@ -129,7 +130,7 @@ public sealed class FanFinder
             {
                 foreach (var f in fans.Where(f => f.DeviceName == dev.Name && f.DeviceLocation == dev.Location && f.ZoneIndex == zone.Index))
                 {
-                    if (DefaultLayout.FindSlot(f.Slot) is not { } slot) continue;
+                    if (DefaultLayout.FindSlot(f.Slot, slots) is not { } slot) continue;
                     int count = Math.Min(f.Count, zone.LedCount - f.Offset);
                     if (count > 0) dl.Groups.Add(DefaultLayout.RingFromSlot(slot, zone.Start + f.Offset, count));
                 }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using RgbSync.Core.Effects;
 using RgbSync.Core.Model;
+using RgbSync.Core.Hue;
 
 namespace RgbSync.Core.Storage;
 
@@ -47,6 +48,13 @@ public sealed class AppSettings
 
     /// <summary>Start OpenRGB (through its sign-in task, no prompt) whenever RgbSync can't reach it.</summary>
     public bool AutoStartOpenRgb { get; set; } = true;
+
+    /// <summary>Fan places on the case map. Null means the built-in places for this PC's case.</summary>
+    public List<FanSlot>? Slots { get; set; }
+    public string CasePreset { get; set; } = CasePresets.Default;
+
+    /// <summary>Philips Hue lamps that follow the case effects.</summary>
+    public HueSettings Hue { get; set; } = new();
 
     /// <summary>The first-start guide was finished or skipped.</summary>
     public bool SetupDone { get; set; }

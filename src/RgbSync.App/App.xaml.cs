@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -40,6 +41,14 @@ public partial class App : Application
     public bool IsExiting => _exiting;
 
     public SettingsStore Store { get; } = new();
+
+    /// <summary>Shared for the Hue Bridge; short timeout so a missing bridge never holds anything up.</summary>
+    public static readonly System.Net.Http.HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(5) };
+    public RgbSync.Core.Hue.HueSync? Hue { get; private set; }
+    private DateTime _lastHueErrorLog;
+
+    /// <summary>The fan places for this case: the user's own, or the FRAME 4000D set.</summary>
+    public IReadOnlyList<RgbSync.Core.Model.FanSlot> Slots => Settings.Slots ?? RgbSync.Core.Model.DefaultLayout.Slots;
     public AppSettings Settings { get; private set; } = new();
     public RgbEngine Engine { get; private set; } = null!;
     public EffectSettings CurrentEffect { get; private set; } = new();
@@ -120,6 +129,7 @@ public partial class App : Application
         CreateTray();
         UpdateInputs();
         Engine.Start();
+        RestartHue();
 
         // Shut down, restart or sign out: turn the lights off. Many boards keep the ARGB headers powered
         // while the PC is off, so whatever was sent last would otherwise stay lit.
@@ -473,6 +483,25 @@ public partial class App : Application
 
     /// <param name="lightsOff">True when Windows is shutting down, restarting or signing out: leave the lights off
     /// instead of on the fallback colour.</param>
+    /// <summary>Starts or stops the Hue lamps following the case, from the current settings.</summary>
+    public void RestartHue()
+    {
+        Hue?.Dispose();
+        Hue = null;
+        var h = Settings.Hue;
+        if (!h.Enabled || h.BridgeIp.Length == 0 || h.Username.Length == 0 || !h.Lamps.Any(l => l.Enabled)) return;
+        Hue = new RgbSync.Core.Hue.HueSync(Engine, new RgbSync.Core.Hue.HueClient(Http, h.BridgeIp, h.Username), () => Settings.Hue);
+        Hue.OnError += ex =>
+        {
+            // The loop retries every 10 s; log at most once a minute.
+            if (DateTime.UtcNow - _lastHueErrorLog < TimeSpan.FromMinutes(1)) return;
+            _lastHueErrorLog = DateTime.UtcNow;
+            Log.Error("Hue Bridge", ex);
+        };
+        Hue.Start();
+        Log.Info($"Hue: {h.Lamps.Count(l => l.Enabled)} lamps follow the case");
+    }
+
     public void ExitApp(bool lightsOff = false, bool save = true)
     {
         if (_exiting) return;
@@ -486,6 +515,8 @@ public partial class App : Application
         _focusTimer?.Stop();
         _signals?.Dispose();
         _hotkeys?.Dispose();
+        // The Hue lamps are room lights: they keep their last colour instead of going dark with the PC.
+        Hue?.Dispose();
         Screen.Dispose();
         Metrics.Dispose();
         // Full brightness for the fallback colour, even if the PC was locked or in night mode.

@@ -67,6 +67,10 @@ public partial class MainWindow
     {
         PreviewTitle.Text = _finder != null
             ? "Click the place where the white fan is. Places you already used are green."
+            : _editingPlaces
+            ? "Editing places: click one to select it, then drag it or use the arrow keys."
+            : HuePageActive
+            ? "The lamps are the dots around the case. Drag one to move it; it takes the colour the effect has there."
             : CasePageActive
                 ? "Case map: click a fan, the pump or a strip to select it, then drag it or use the arrow keys."
                 : "Live preview, seen through the side window: rear on the left, front on the right.";
@@ -121,6 +125,7 @@ public partial class MainWindow
         if (problems.Count > 0)
             MessageBox.Show(this, "OpenRGB couldn't make room on some headers, so fans far down those chains may stay dark:\n\n" + string.Join("\n", problems), "RgbSync");
 
+        if (_editingPlaces) StopEditingPlaces();
         _selected = null;
         ApplySelectionVisual();
         FinderIntro.Visibility = Visibility.Collapsed;
@@ -147,7 +152,7 @@ public partial class MainWindow
         FinderUndoButton.IsEnabled = _finder.CanUndo;
 
         var used = _finder.Found.Select(f => f.Slot).ToHashSet();
-        SlotButtons.ItemsSource = DefaultLayout.Slots.Select(s => new SlotItem(s.Name, s.Name, !used.Contains(s.Name))).ToList();
+        SlotButtons.ItemsSource = _app.Slots.Select(s => new SlotItem(s.Name, s.Name, !used.Contains(s.Name))).ToList();
         DrawSlotOverlay(used);
         UpdatePreviewTitle();
         UpdateStatusBar();
@@ -253,7 +258,8 @@ public partial class MainWindow
             var devices = _app.Engine.Devices;
             var found = finder.Found.ToList();
             var walked = finder.WalkedHeaders().ToList();
-            _app.Engine.EditLayout(layout => FanFinder.Apply(layout, devices, found, walked));
+            var slots = _app.Slots;
+            _app.Engine.EditLayout(layout => FanFinder.Apply(layout, devices, found, walked, slots));
             _app.SaveSettings();
         }
         finally
@@ -292,7 +298,7 @@ public partial class MainWindow
         ClearSlotOverlay();
         var free = (Brush)FindResource("FocusColor");
         var good = (Brush)FindResource("Good");
-        foreach (var slot in DefaultLayout.Slots)
+        foreach (var slot in _app.Slots)
         {
             bool isUsed = used.Contains(slot.Name);
             double w = Math.Max(slot.RadiusX * 2 * MapScale, 28), h = Math.Max(slot.RadiusY * 2 * MapScale, 28);
@@ -473,7 +479,13 @@ public partial class MainWindow
     private void Preview_MouseDown(object sender, MouseButtonEventArgs e)
     {
         PreviewBorder.Focus();
-        if (_finder != null || !CasePageActive || _drawnPoints is null) return;
+        if (_editingPlaces)
+        {
+            // A click on a place is handled by its shape; a click anywhere else clears the selection.
+            SelectPlace(-1);
+            return;
+        }
+        if (_finder != null || !(CasePageActive || HuePageActive) || _drawnPoints is null) return;
 
         var pos = e.GetPosition(PreviewCanvas);
         int nearest = -1;
@@ -531,7 +543,8 @@ public partial class MainWindow
 
     private void Preview_KeyDown(object sender, KeyEventArgs e)
     {
-        if (_selected is null || !CasePageActive || _finder != null) return;
+        if (_editingPlaces) { PlacesKeyDown(e); return; }
+        if (_selected is null || !(CasePageActive || HuePageActive) || _finder != null) return;
         double step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 0.02 : 0.005;
         (double dx, double dy) = e.Key switch
         {
@@ -549,6 +562,11 @@ public partial class MainWindow
     private void MoveSelected(double dx, double dy)
     {
         if (_selected is not { } sel) return;
+        if (sel.Device == RgbEngine.ExtraDevice)
+        {
+            MoveLamp(sel.Group, dx, dy);
+            return;
+        }
         var dev = _app.Engine.Devices.FirstOrDefault(d => d.Index == sel.Device);
         if (dev is null) return;
         MoveGroup(dev.Name, dev.Location, sel.Group, dx, dy);
@@ -581,7 +599,8 @@ public partial class MainWindow
     {
         if (_moves.Count == 0) return;
         var (name, location, group, dx, dy) = _moves.Pop();
-        MoveGroup(name, location, group, -dx, -dy);
+        if (name.Length == 0) MoveLamp(group, -dx, -dy, record: false);
+        else MoveGroup(name, location, group, -dx, -dy);
         MapUndoButton.IsEnabled = _moves.Count > 0;
     }
 
@@ -590,6 +609,12 @@ public partial class MainWindow
         if (_selected is not { } sel)
         {
             SelectedText.Text = "Nothing selected.";
+            return;
+        }
+        if (sel.Device == RgbEngine.ExtraDevice)
+        {
+            var lamp = LampFor(sel.Group);
+            SelectedText.Text = lamp is null ? $"Selected: {sel.Group}" : $"Selected: Hue lamp {lamp.Name}, at {lamp.X:0.000} across, {lamp.Y:0.000} down.";
             return;
         }
         var dev = _app.Engine.Devices.FirstOrDefault(d => d.Index == sel.Device);
@@ -602,7 +627,7 @@ public partial class MainWindow
     private void ApplySelectionVisual()
     {
         if (_drawnPoints is null) return;
-        bool show = CasePageActive && _selected is not null;
+        bool show = (CasePageActive || HuePageActive) && _selected is not null;
         for (int i = 0; i < _dots.Count && i < _drawnPoints.Count; i++)
         {
             var p = _drawnPoints[i];
@@ -631,6 +656,27 @@ public partial class MainWindow
         AddLabel("FRONT", 0.86, 1.0);
     }
 
+    // ---------- Hue lamps on the map ----------
+
+    private RgbSync.Core.Hue.HueLamp? LampFor(string pointName) =>
+        _app.Settings.Hue.Lamps.FirstOrDefault(l => "Hue: " + l.Name == pointName);
+
+    private void MoveLamp(string pointName, double dx, double dy, bool record = true)
+    {
+        if (LampFor(pointName) is not { } lamp) return;
+        lamp.X = Math.Round(Math.Clamp(lamp.X + dx, -0.04, 1.04), 3);
+        lamp.Y = Math.Round(Math.Clamp(lamp.Y + dy, -0.04, 1.17), 3);
+        _app.Hue?.UpdatePoints();
+        _app.SaveSettings();
+        if (record)
+        {
+            _moves.Push(("", "", pointName, dx, dy));
+            MapUndoButton.IsEnabled = true;
+        }
+        UpdateSelectedText();
+        RefreshLampPlaces();
+    }
+
     private void AddLabel(string text, double x, double y)
     {
         var t = new TextBlock { Text = text, Foreground = new SolidColorBrush(Color.FromRgb(140, 143, 150)), FontSize = 12 };
@@ -641,7 +687,7 @@ public partial class MainWindow
 
     private void DrawPreview()
     {
-        if (!IsVisible || WindowState == WindowState.Minimized || _dragging) return;
+        if (!IsVisible || WindowState == WindowState.Minimized || _dragging || _placeDrag != null) return;
         var frame = _app.Engine.LastFrame;
         if (frame is null) return;
 

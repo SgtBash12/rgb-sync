@@ -14,6 +14,11 @@ RgbSync never writes to the hardware directly.
 - **Profiles** you can save, switch from the tray, and import or export as `.rgbprofile.json` files.
 - **Find your fans:** a guided setup walks every ARGB header, lights one fan at a time in white, and you click
   where it sits in the case picture. No need to know which fan is plugged in where.
+- **Any case:** pick a case type (FRAME 4000D, mid-tower, compact, dual chamber or empty), then move, resize,
+  rename, add or remove the fan places under Case map → Your case. Fans already found follow their place.
+- **Philips Hue:** lamps in a room or zone follow the case effects through the bridge on your network. Each lamp
+  takes the colour the effect has at its place around the PC and fades there softly (1.5 s by default). They go
+  dark when Windows is locked and keep their colour when the PC shuts down.
 - **Case map:** click a fan, the pump or a strip in the preview and drag it (or use the arrow keys) to adjust.
 - **Screen sync:** the case follows your screen (whole-screen average or mapped by position). The capture is a
   48×27 image kept in memory only, and only while that effect runs.
@@ -35,7 +40,7 @@ RgbSync never writes to the hardware directly.
 - **Settings backups** before each new version first starts, with Restore under Settings → Advanced.
 - **Error log** in `%APPDATA%\RgbSync\log.txt`. On a crash the lights are left on the fallback colour.
 - **OpenRGB starts by itself** in the background whenever it isn't running (through the sign-in task, no prompt).
-- **Shortcuts:** Ctrl+Alt+→/← profile, Ctrl+Alt+↑/↓ brightness, Ctrl+Alt+F focus, Ctrl+Alt+P pause. Brightness presets in the tray.
+- **Shortcuts:** Alt+1 to Alt+5 switch pages. Ctrl+Alt+→/← profile, Ctrl+Alt+↑/↓ brightness, Ctrl+Alt+F focus, Ctrl+Alt+P pause. Brightness presets in the tray.
 - **Tray app** that starts with Windows, reconnects on its own if OpenRGB restarts, and leaves everything
   on one fallback colour (white by default) when you exit it. On shut down, restart, sleep and hibernate the
   lights are turned off first, because many boards keep the ARGB headers powered while the PC is off.
