@@ -42,6 +42,9 @@ public partial class MainWindow
     }
 
     private readonly List<Ellipse> _dots = new();
+    /// <summary>Bulb bases and name labels drawn with the Hue lamp dots.</summary>
+    private readonly List<UIElement> _dotExtras = new();
+    private const double LampSize = 18;
     private readonly List<UIElement> _slotShapes = new();
     private IReadOnlyList<LedPoint>? _drawnPoints;
 
@@ -524,8 +527,9 @@ public partial class MainWindow
         {
             var p = _drawnPoints[i];
             if (p.Device != sel.Device || p.Group != sel.Group) continue;
-            Canvas.SetLeft(_dots[i], MapX(p.X) - DotSize / 2 + d.X);
-            Canvas.SetTop(_dots[i], MapY(p.Y) - DotSize / 2 + d.Y);
+            double size = _dots[i].Width;
+            Canvas.SetLeft(_dots[i], MapX(p.X) - size / 2 + d.X);
+            Canvas.SetTop(_dots[i], MapY(p.Y) - size / 2 + d.Y);
         }
     }
 
@@ -694,12 +698,38 @@ public partial class MainWindow
         if (!ReferenceEquals(frame.Points, _drawnPoints))
         {
             foreach (var d in _dots) PreviewCanvas.Children.Remove(d);
+            foreach (var d in _dotExtras) PreviewCanvas.Children.Remove(d);
             _dots.Clear();
+            _dotExtras.Clear();
             foreach (var p in frame.Points)
             {
-                var dot = new Ellipse { Width = DotSize, Height = DotSize, ToolTip = p.Group };
-                Canvas.SetLeft(dot, MapX(p.X) - DotSize / 2);
-                Canvas.SetTop(dot, MapY(p.Y) - DotSize / 2);
+                bool lamp = p.Device == RgbEngine.ExtraDevice;
+                double size = lamp ? LampSize : DotSize;
+                var dot = new Ellipse { Width = size, Height = size, ToolTip = lamp ? p.Group.Replace("Hue: ", "Hue lamp: ") : p.Group };
+                Canvas.SetLeft(dot, MapX(p.X) - size / 2);
+                Canvas.SetTop(dot, MapY(p.Y) - size / 2);
+                if (lamp)
+                {
+                    // A bulb: the coloured glass, a grey screw base under it, and the lamp's name.
+                    Panel.SetZIndex(dot, 5);
+                    var cap = new Rectangle { Width = 8, Height = 5, RadiusX = 1, RadiusY = 1, Fill = new SolidColorBrush(Color.FromRgb(150, 153, 160)), IsHitTestVisible = false };
+                    Canvas.SetLeft(cap, MapX(p.X) - 4);
+                    Canvas.SetTop(cap, MapY(p.Y) + size / 2 - 1);
+                    var label = new TextBlock
+                    {
+                        Text = p.Group.Replace("Hue: ", ""),
+                        FontSize = 10,
+                        Foreground = new SolidColorBrush(Color.FromRgb(190, 193, 200)),
+                        IsHitTestVisible = false,
+                    };
+                    label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    Canvas.SetLeft(label, Math.Clamp(MapX(p.X) - label.DesiredSize.Width / 2, 0, PreviewCanvas.Width - label.DesiredSize.Width));
+                    Canvas.SetTop(label, Math.Min(MapY(p.Y) + size / 2 + 4, PreviewCanvas.Height - 12));
+                    PreviewCanvas.Children.Add(cap);
+                    PreviewCanvas.Children.Add(label);
+                    _dotExtras.Add(cap);
+                    _dotExtras.Add(label);
+                }
                 PreviewCanvas.Children.Add(dot);
                 _dots.Add(dot);
             }

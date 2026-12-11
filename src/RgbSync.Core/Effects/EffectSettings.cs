@@ -16,6 +16,17 @@ public enum EffectType
     Monitor,
 }
 
+/// <summary>Groups of parts that can each have their own effect.</summary>
+public enum PartKind
+{
+    /// <summary>Fans, pump, board and strips (and Hue lamps): always the profile's main effect.</summary>
+    Case,
+    Ram,
+    Gpu,
+    /// <summary>Keyboard and mouse.</summary>
+    Desk,
+}
+
 public enum ScreenMode
 {
     /// <summary>The whole case shows the screen's average colour.</summary>
@@ -61,8 +72,23 @@ public sealed class EffectSettings
     /// <summary>Value that shows the last colour (°C or %).</summary>
     public double MetricMax { get; set; } = 80;
 
+    /// <summary>
+    /// Effects for single parts, for example a soft static colour on the RAM while the fans breathe.
+    /// Parts not listed show the main effect. Null or empty = everything shows the main effect.
+    /// </summary>
+    public Dictionary<PartKind, EffectSettings>? Parts { get; set; }
+
+    public static PartKind PartOf(RgbSync.Core.Model.RgbDeviceKind kind) => kind switch
+    {
+        RgbSync.Core.Model.RgbDeviceKind.Ram => PartKind.Ram,
+        RgbSync.Core.Model.RgbDeviceKind.Gpu => PartKind.Gpu,
+        RgbSync.Core.Model.RgbDeviceKind.Keyboard or RgbSync.Core.Model.RgbDeviceKind.Mouse => PartKind.Desk,
+        _ => PartKind.Case,
+    };
+
     public EffectSettings Clone() => new()
     {
+        Parts = Parts?.ToDictionary(kv => kv.Key, kv => kv.Value.Clone()),
         Type = Type,
         Colors = new List<string>(Colors),
         Speed = Speed,

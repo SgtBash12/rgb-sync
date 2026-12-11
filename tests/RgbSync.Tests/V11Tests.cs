@@ -87,7 +87,7 @@ public class HueTests
             {
                 "/api" => ButtonPressed ? "[{\"success\":{\"username\":\"abc\"}}]" : "[{\"error\":{\"type\":101,\"description\":\"link button not pressed\"}}]",
                 "/api/abc/groups" => "{\"1\":{\"name\":\"TV\",\"type\":\"Zone\",\"lights\":[\"3\",\"4\"]},\"2\":{\"name\":\"x\",\"type\":\"LightGroup\",\"lights\":[]}}",
-                "/api/abc/lights" => "{\"3\":{\"name\":\"TV left\",\"state\":{\"reachable\":true,\"xy\":[0.3,0.3]}},\"4\":{\"name\":\"TV right\",\"state\":{\"reachable\":false}}}",
+                "/api/abc/lights" => "{\"3\":{\"name\":\"TV left\",\"state\":{\"on\":true,\"bri\":100,\"colormode\":\"xy\",\"reachable\":true,\"xy\":[0.3,0.3]}},\"4\":{\"name\":\"TV right\",\"state\":{\"reachable\":false}}}",
                 _ => "[{\"success\":{}}]",
             };
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
@@ -131,14 +131,26 @@ public class HueTests
         engine.Render(0);
         Assert.Single(engine.ExtraColors());
         await sync.SendOnce(settings, 1.5, CancellationToken.None);
-        var call = Assert.Single(bridge.Calls);
+        Assert.Equal("GET", bridge.Calls[0].Method); // the lamps' own state is saved first
+        var call = Assert.Single(bridge.Calls, c => c.Method == "PUT");
         Assert.EndsWith("/lights/3/state", call.Url);
         Assert.Contains("\"bri\":254", call.Body);
         await sync.SendOnce(settings, 1.5, CancellationToken.None);
-        Assert.Single(bridge.Calls); // nothing changed
+        Assert.Equal(2, bridge.Calls.Count); // nothing changed
         engine.BrightnessFactor = 0; // PC locked
         engine.Render(1);
         await sync.SendOnce(settings, 1.5, CancellationToken.None);
         Assert.Contains("\"on\":false", bridge.Calls[^1].Body);
+
+        // Locked: the lamp goes back to how it was before RgbSync, once.
+        sync.Suspended = true;
+        await sync.SendOnce(settings, 1.5, CancellationToken.None);
+        var restore = bridge.Calls[^1];
+        Assert.EndsWith("/lights/3/state", restore.Url);
+        Assert.Contains("\"bri\":100", restore.Body);
+        Assert.Contains("\"xy\":[0.3,0.3]", restore.Body);
+        int calls = bridge.Calls.Count;
+        await sync.SendOnce(settings, 1.5, CancellationToken.None);
+        Assert.Equal(calls, bridge.Calls.Count);
     }
 }

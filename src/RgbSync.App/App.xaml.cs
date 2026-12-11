@@ -144,13 +144,19 @@ public partial class App : Application
         {
             if (args.Reason == SessionSwitchReason.SessionLock) _locked = true;
             else if (args.Reason == SessionSwitchReason.SessionUnlock) _locked = false;
+            if (Hue != null) Hue.Suspended = _locked;
             UpdateBrightnessFactor();
         });
 
         _scheduleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        _scheduleTimer.Tick += (_, _) => UpdateBrightnessFactor();
+        _scheduleTimer.Tick += (_, _) =>
+        {
+            UpdateBrightnessFactor();
+            UpdateWarmth();
+        };
         _scheduleTimer.Start();
         UpdateBrightnessFactor();
+        UpdateWarmth(); // the first frame takes it straight away, later changes ease in
 
         _focusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
         _focusTimer.Tick += (_, _) =>
@@ -205,19 +211,23 @@ public partial class App : Application
 
     // ---------- effects and profiles ----------
 
-    public void ApplyEffect(EffectSettings effect)
+    /// <param name="fade">True for a profile switch: blend over the crossfade time. False for live editing: at once.</param>
+    public void ApplyEffect(EffectSettings effect, bool fade = false)
     {
         if (_focus) SetFocusMode(false);
         CurrentEffect = effect;
-        Engine.SetEffect(effect);
+        Engine.SetEffect(effect, fade ? Settings.ProfileFadeSeconds : 0);
         UpdateInputs();
     }
+
+    private bool Uses(EffectType type) =>
+        CurrentEffect.Type == type || (CurrentEffect.Parts?.Values.Any(p => p.Type == type) ?? false);
 
     /// <summary>Screen capture and system readings only run while an effect needs them.</summary>
     private void UpdateInputs()
     {
-        if (CurrentEffect.Type == EffectType.Screen) Screen.Start(); else Screen.Stop();
-        if (CurrentEffect.Type == EffectType.Monitor) Metrics.Start(); else Metrics.Stop();
+        if (Uses(EffectType.Screen)) Screen.Start(); else Screen.Stop();
+        if (Uses(EffectType.Monitor)) Metrics.Start(); else Metrics.Stop();
     }
 
     public void LoadProfile(string name)
@@ -225,9 +235,10 @@ public partial class App : Application
         _autoProfile = null;
         if (_focus) SetFocusMode(false);
         Settings.ActiveProfile = name;
-        ApplyEffect(Store.LoadProfile(name));
+        ApplyEffect(Store.LoadProfile(name), fade: true);
         SaveSettings();
         _window?.OnProfileLoadedElsewhere();
+        _panel?.Refresh();
     }
 
     public void StepProfile(int direction)
@@ -270,7 +281,7 @@ public partial class App : Application
         // Switch without changing the saved active profile, so leaving the program brings it back.
         var effect = wanted != null ? Store.LoadProfile(wanted) : Store.LoadProfile(Settings.ActiveProfile);
         CurrentEffect = effect;
-        Engine.SetEffect(effect);
+        Engine.SetEffect(effect, Settings.ProfileFadeSeconds);
         UpdateInputs();
     }
 
@@ -284,6 +295,32 @@ public partial class App : Application
         if (_idle) factor = Math.Min(factor, Math.Clamp(Settings.IdleBrightness, 0, 1));
         if (_locked && Settings.OffWhenLocked) factor = 0;
         Engine.BrightnessFactor = factor;
+    }
+
+    // ---------- evening warmth ----------
+
+    /// <summary>How warm the colours should be right now (0 = normal), from the settings and the clock.</summary>
+    public double WarmthNow => Settings.WarmthEnabled
+        ? Schedule.WarmthAt(TimeOnly.FromDateTime(DateTime.Now), Settings.WarmthStart, Settings.WarmthEnd) * Math.Clamp(Settings.WarmthStrength, 0, 1)
+        : 0;
+
+    /// <summary>Sets the target warmth; the engine eases towards it over a minute, so steps are never visible.</summary>
+    public void UpdateWarmth() => Engine.Warmth = WarmthNow;
+
+    // ---------- favourites ----------
+
+    public void ToggleFavorite(string profile)
+    {
+        if (!Settings.Favorites.Remove(profile)) Settings.Favorites.Add(profile);
+        SaveSettings();
+        RefreshProfilesMenu();
+        _panel?.Refresh();
+    }
+
+    public IReadOnlyList<string> FavoriteProfiles()
+    {
+        var all = Store.ListProfiles();
+        return Settings.Favorites.Where(all.Contains).ToList();
     }
 
     // ---------- idle dimming ----------
@@ -328,9 +365,10 @@ public partial class App : Application
             effect = Store.LoadProfile(Settings.ActiveProfile);
         }
         CurrentEffect = effect;
-        Engine.SetEffect(effect);
+        Engine.SetEffect(effect, Settings.ProfileFadeSeconds);
         UpdateInputs();
         if (_focusItem != null) _focusItem.Checked = on;
+        _panel?.Refresh();
         _window?.OnFocusModeChanged();
     }
 
@@ -411,6 +449,7 @@ public partial class App : Application
         Engine.Brightness = Math.Round(Math.Clamp(value, 0, 1), 2);
         SaveSettings();
         _window?.OnBrightnessChangedElsewhere();
+        _panel?.Refresh();
     }
 
     // ---------- window and tray ----------
@@ -419,9 +458,13 @@ public partial class App : Application
     {
         if (_profilesMenu is null) return;
         _profilesMenu.DropDownItems.Clear();
-        foreach (var name in Store.ListProfiles())
+        var favorites = FavoriteProfiles();
+        var ordered = Schedule.FavoritesFirst(Store.ListProfiles(), favorites);
+        for (int i = 0; i < ordered.Count; i++)
         {
-            var item = new Forms.ToolStripMenuItem(name) { Checked = name == Settings.ActiveProfile };
+            var name = ordered[i];
+            if (i == favorites.Count && i > 0) _profilesMenu.DropDownItems.Add(new Forms.ToolStripSeparator());
+            var item = new Forms.ToolStripMenuItem(favorites.Contains(name) ? "★ " + name : name) { Checked = name == Settings.ActiveProfile };
             item.Click += (_, _) => LoadProfile(name);
             _profilesMenu.DropDownItems.Add(item);
         }
@@ -470,19 +513,49 @@ public partial class App : Application
             ContextMenuStrip = menu,
             Visible = true,
         };
-        _tray.DoubleClick += (_, _) => ShowWindow();
+        // One click: the small tray panel. Double-click: the full window.
+        _tray.MouseClick += (_, ev) =>
+        {
+            if (ev.Button == Forms.MouseButtons.Left) Dispatcher.BeginInvoke(ShowTrayPanel);
+        };
+        _tray.DoubleClick += (_, _) =>
+        {
+            _panel?.Close();
+            ShowWindow();
+        };
         RefreshProfilesMenu();
     }
+
+    private TrayPanel? _panel;
+    private DateTime _panelClosedAt;
+
+    public void ShowTrayPanel()
+    {
+        if (_panel != null)
+        {
+            _panel.Close();
+            return;
+        }
+        // Clicking the tray icon while the panel is open first closes it (it lost focus): don't open it again.
+        if (DateTime.UtcNow - _panelClosedAt < TimeSpan.FromMilliseconds(400)) return;
+        _panel = new TrayPanel(this);
+        _panel.Closed += (_, _) =>
+        {
+            _panel = null;
+            _panelClosedAt = DateTime.UtcNow;
+        };
+        _panel.ShowNearTray();
+    }
+
 
     public void SetPaused(bool paused)
     {
         Engine.Paused = paused;
         if (_pauseItem != null) _pauseItem.Checked = paused;
         _window?.OnPausedChanged();
+        _panel?.Refresh();
     }
 
-    /// <param name="lightsOff">True when Windows is shutting down, restarting or signing out: leave the lights off
-    /// instead of on the fallback colour.</param>
     /// <summary>Starts or stops the Hue lamps following the case, from the current settings.</summary>
     public void RestartHue()
     {
@@ -498,10 +571,13 @@ public partial class App : Application
             _lastHueErrorLog = DateTime.UtcNow;
             Log.Error("Hue Bridge", ex);
         };
+        Hue.Suspended = _locked;
         Hue.Start();
         Log.Info($"Hue: {h.Lamps.Count(l => l.Enabled)} lamps follow the case");
     }
 
+    /// <param name="lightsOff">True when Windows is shutting down, restarting or signing out: leave the lights off
+    /// instead of on the fallback colour.</param>
     public void ExitApp(bool lightsOff = false, bool save = true)
     {
         if (_exiting) return;
@@ -515,8 +591,9 @@ public partial class App : Application
         _focusTimer?.Stop();
         _signals?.Dispose();
         _hotkeys?.Dispose();
-        // The Hue lamps are room lights: they keep their last colour instead of going dark with the PC.
+        // The Hue lamps are room lights: they go back to how they were before RgbSync took them over.
         Hue?.Dispose();
+        _panel?.Close();
         Screen.Dispose();
         Metrics.Dispose();
         // Full brightness for the fallback colour, even if the PC was locked or in night mode.

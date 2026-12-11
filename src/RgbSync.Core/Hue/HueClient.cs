@@ -6,6 +6,9 @@ namespace RgbSync.Core.Hue;
 public sealed record HueGroup(string Id, string Name, string Type, IReadOnlyList<string> LightIds);
 public sealed record HueLight(string Id, string Name, bool Reachable, bool HasColor);
 
+/// <summary>How a lamp was before RgbSync took it over, so it can be put back.</summary>
+public sealed record HueState(bool On, int Bri, string ColorMode, double[]? Xy, int? Ct);
+
 public sealed class HueLinkButtonException() : Exception("Press the round button on the Hue Bridge, then try again within 30 seconds.");
 
 /// <summary>Talks to a Hue Bridge on the home network (classic local API). Nothing goes through the internet except "Find bridge".</summary>
@@ -58,6 +61,41 @@ public sealed class HueClient(HttpClient http, string bridgeIp, string username 
                 kv.Value?["state"]?["reachable"]?.GetValue<bool>() ?? false,
                 kv.Value?["state"]?["xy"] is not null))
             .ToList();
+    }
+
+    /// <summary>The current state of every lamp on the bridge.</summary>
+    public async Task<Dictionary<string, HueState>> GetStatesAsync(CancellationToken ct = default)
+    {
+        var obj = await GetObjectAsync("lights", ct);
+        var result = new Dictionary<string, HueState>();
+        foreach (var (id, node) in obj)
+        {
+            var st = node?["state"];
+            if (st is null) continue;
+            result[id] = new HueState(
+                st["on"]?.GetValue<bool>() ?? false,
+                st["bri"]?.GetValue<int>() ?? 254,
+                st["colormode"]?.GetValue<string>() ?? "",
+                st["xy"]?.AsArray().Select(v => v?.GetValue<double>() ?? 0).ToArray(),
+                st["ct"]?.GetValue<int>());
+        }
+        return result;
+    }
+
+    /// <summary>Puts a lamp back the way it was, fading over <paramref name="fadeSeconds"/>.</summary>
+    public async Task RestoreAsync(string id, HueState state, double fadeSeconds, CancellationToken ct = default)
+    {
+        int tt = (int)Math.Round(Math.Clamp(fadeSeconds, 0, 10) * 10);
+        var body = new JsonObject { ["on"] = state.On, ["transitiontime"] = tt };
+        if (state.On)
+        {
+            body["bri"] = Math.Clamp(state.Bri, 1, 254);
+            if (state.ColorMode == "ct" && state.Ct is { } ctv) body["ct"] = ctv;
+            else if (state.Xy is { Length: 2 } xy) body["xy"] = new JsonArray(xy[0], xy[1]);
+            else if (state.Ct is { } ct2) body["ct"] = ct2;
+        }
+        var res = await http.PutAsJsonAsync($"{Base}/{Username}/lights/{Uri.EscapeDataString(id)}/state", body, ct);
+        res.EnsureSuccessStatusCode();
     }
 
     /// <summary>Sets one lamp. <paramref name="brightness"/> 0 turns it off. The lamp fades over <paramref name="fadeSeconds"/>.</summary>

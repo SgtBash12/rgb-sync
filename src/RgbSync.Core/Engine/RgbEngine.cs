@@ -25,7 +25,30 @@ public sealed class RgbEngine : IDisposable
     private volatile bool _running;
 
     private LayoutConfig _layout;
-    private IEffect _effect;
+
+    /// <summary>The main effect plus any per-part effects of one profile.</summary>
+    private sealed class EffectSet(IEffect main, Dictionary<PartKind, IEffect> parts, bool screen)
+    {
+        public IEffect Main { get; } = main;
+        public Dictionary<PartKind, IEffect> Parts { get; } = parts;
+        /// <summary>Screen sync shows true screen colours, so the evening warmth leaves it alone.</summary>
+        public bool Screen { get; } = screen;
+
+        public void BeginFrame(double t)
+        {
+            if (Main is IFrameEffect m) m.BeginFrame(t);
+            foreach (var e in Parts.Values) if (e is IFrameEffect f) f.BeginFrame(t);
+        }
+
+        public Rgb Evaluate(in LedPoint p, PartKind part, double t) =>
+            Parts.TryGetValue(part, out var e) ? e.Evaluate(p, t) : Main.Evaluate(p, t);
+    }
+
+    private EffectSet _effect;
+    /// <summary>The previous profile while it crossfades into <see cref="_effect"/>.</summary>
+    private EffectSet? _fadeFrom;
+    private double _fadeStart = double.NaN, _fadeSeconds;
+    private readonly Dictionary<int, PartKind> _partOf = new();
     private IdentifyTarget? _identify;
     /// <summary>Points that aren't LEDs on a device (Hue lamps): they get effect colours in the preview frame only.</summary>
     private IReadOnlyList<(double X, double Y, string Name)> _extra = Array.Empty<(double, double, string)>();
@@ -53,7 +76,32 @@ public sealed class RgbEngine : IDisposable
         _backend = backend;
         _layout = layout;
         Inputs = inputs ?? EffectInputs.None;
-        _effect = EffectFactory.Create(effect, Inputs);
+        _effect = BuildSet(effect);
+    }
+
+    private EffectSet BuildSet(EffectSettings s) => new(
+        EffectFactory.Create(s, Inputs),
+        (s.Parts ?? new()).Where(kv => kv.Key != PartKind.Case).ToDictionary(kv => kv.Key, kv => EffectFactory.Create(kv.Value, Inputs)),
+        s.Type == EffectType.Screen);
+
+    /// <summary>
+    /// Evening warmth, 0..1: colours lean towards a warm, slightly dimmer white. Changes fade in over
+    /// <see cref="WarmthFadeSeconds"/>. Screen sync is left alone.
+    /// </summary>
+    public double Warmth { get; set; }
+    public double WarmthFadeSeconds { get; set; } = 60;
+    private double _shownWarmth = double.NaN;
+
+    /// <summary>Shifts a colour towards warm light: blue drops most, green a little, and it gets a bit dimmer.</summary>
+    public static Rgb Warm(Rgb c, double w)
+    {
+        if (w <= 0) return c;
+        w = Math.Min(w, 1);
+        double dim = 1 - 0.25 * w;
+        return new Rgb(
+            (byte)Math.Round(c.R * dim),
+            (byte)Math.Round(c.G * (1 - 0.22 * w) * dim),
+            (byte)Math.Round(c.B * (1 - 0.65 * w) * dim));
     }
 
     /// <summary>Live inputs (screen, temperatures) for effects that use them.</summary>
@@ -124,10 +172,34 @@ public sealed class RgbEngine : IDisposable
         set { lock (_lock) { _layout = value; _needsRebuild = true; } }
     }
 
-    public void SetEffect(EffectSettings settings)
+    /// <summary>
+    /// Switches the effect. With <paramref name="fadeSeconds"/> above 0 the old effect blends into the new one
+    /// over that time (for profile switches); 0 switches at once (for live editing).
+    /// </summary>
+    public void SetEffect(EffectSettings settings, double fadeSeconds = 0)
     {
-        var effect = EffectFactory.Create(settings, Inputs);
-        lock (_lock) _effect = effect;
+        var effect = BuildSet(settings);
+        lock (_lock)
+        {
+            if (fadeSeconds > 0)
+            {
+                // A switch during a crossfade starts from the old effect; the half-faded mix is short enough not to matter.
+                _fadeFrom = _effect;
+                _fadeStart = double.NaN; // starts at the next frame
+                _fadeSeconds = fadeSeconds;
+            }
+            else
+            {
+                _fadeFrom = null;
+            }
+            _effect = effect;
+        }
+    }
+
+    /// <summary>True while one profile is still blending into the next.</summary>
+    public bool Crossfading
+    {
+        get { lock (_lock) return _fadeFrom is not null; }
     }
 
     /// <summary>Edits the layout safely while the engine is running; the LED map is rebuilt afterwards.</summary>
@@ -343,6 +415,8 @@ public sealed class RgbEngine : IDisposable
             _points.Add(new LedPoint(ExtraDevice, i, _extra[i].X, _extra[i].Y, 0, _extra[i].Name, false));
         _deviceBrightness.Clear();
         _calm.Clear();
+        _partOf.Clear();
+        foreach (var dev in _devices) _partOf[dev.Index] = EffectSettings.PartOf(dev.Kind);
         foreach (var dev in _devices)
             if (_layout.Find(dev.Name, dev.Location)?.CalmUpdates == true) _calm.Add(dev.Index);
         foreach (var dev in _devices)
@@ -377,8 +451,21 @@ public sealed class RgbEngine : IDisposable
         }
         else
         {
-            if (_effect is IFrameEffect fe) fe.BeginFrame(t);
+            _effect.BeginFrame(t);
+            double fadeW = 1;
+            if (_fadeFrom is { } from)
+            {
+                if (double.IsNaN(_fadeStart)) _fadeStart = t;
+                double x = _fadeSeconds <= 0 ? 1 : (t - _fadeStart) / _fadeSeconds;
+                if (x >= 1 || x < 0) _fadeFrom = null;
+                else
+                {
+                    from.BeginFrame(t);
+                    fadeW = x * x * (3 - 2 * x); // smoothstep: starts and ends gently
+                }
+            }
             double bright = Math.Clamp(Brightness, 0, 1) * ShownFactor(t);
+            double warmth = _effect.Screen ? 0 : ShownWarmth(t);
 
             // Alert pulses blend over the effect: soft sine pulses, never a hard flash.
             Rgb flashColor = Rgb.Black;
@@ -398,7 +485,10 @@ public sealed class RgbEngine : IDisposable
             for (int i = 0; i < _points.Count; i++)
             {
                 var p = _points[i];
-                var c = _effect.Evaluate(p, t);
+                var part = _partOf.TryGetValue(p.Device, out var pk) ? pk : PartKind.Case;
+                var c = _effect.Evaluate(p, part, t);
+                if (fadeW < 1 && _fadeFrom is { } old) c = Rgb.Lerp(old.Evaluate(p, part, t), c, fadeW);
+                if (warmth > 0) c = Warm(c, warmth);
                 if (flashWeight > 0) c = Rgb.Lerp(c, flashColor, flashWeight);
                 c = c.Scale(bright * (_deviceBrightness.TryGetValue(p.Device, out var db) ? db : 1));
                 colors[i] = c;
@@ -426,6 +516,20 @@ public sealed class RgbEngine : IDisposable
         double step = dt / FactorFadeSeconds;
         _shownFactor += Math.Clamp(target - _shownFactor, -step, step);
         return _shownFactor;
+    }
+
+    private double _lastWarmthT = double.NaN;
+
+    /// <summary>Moves the shown warmth slowly towards <see cref="Warmth"/>.</summary>
+    private double ShownWarmth(double t)
+    {
+        double target = Math.Clamp(Warmth, 0, 1);
+        double dt = double.IsNaN(_lastWarmthT) ? 0 : Math.Clamp(t - _lastWarmthT, 0, 1);
+        _lastWarmthT = t;
+        if (double.IsNaN(_shownWarmth) || WarmthFadeSeconds <= 0) return _shownWarmth = target;
+        double step = dt / WarmthFadeSeconds;
+        _shownWarmth += Math.Clamp(target - _shownWarmth, -step, step);
+        return _shownWarmth;
     }
 
     /// <summary>Applies the photosensitivity limit: each LED moves towards its target by at most a fixed amount per second.</summary>

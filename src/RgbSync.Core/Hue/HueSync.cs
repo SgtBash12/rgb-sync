@@ -14,6 +14,9 @@ public sealed class HueSync : IDisposable
     private readonly Func<HueSettings> _settings;
     private readonly HueClient _client;
     private readonly Dictionary<string, (Rgb Color, int Bri)> _last = new();
+    /// <summary>How each lamp was before the first change, to put back on lock, stop and shutdown.</summary>
+    private Dictionary<string, HueState>? _saved;
+    private volatile bool _suspended;
     private CancellationTokenSource? _cts;
     private Task? _loop;
 
@@ -43,6 +46,17 @@ public sealed class HueSync : IDisposable
         _loop = Task.Run(() => Loop(ct), ct);
     }
 
+    /// <summary>
+    /// While suspended (the PC is locked) the lamps go back to how they were before RgbSync, and stay that way
+    /// until it is cleared again.
+    /// </summary>
+    public bool Suspended
+    {
+        get => _suspended;
+        set => _suspended = value;
+    }
+
+    /// <summary>Stops following the case and puts the lamps back the way they were (waits up to 3 s for the bridge).</summary>
     public void Stop()
     {
         _cts?.Cancel();
@@ -50,6 +64,10 @@ public sealed class HueSync : IDisposable
         _cts?.Dispose();
         _cts = null;
         _loop = null;
+        if (_saved != null)
+        {
+            try { Task.Run(() => RestoreAll(CancellationToken.None)).Wait(3000); } catch { /* best effort */ }
+        }
         _engine.SetExtraPoints(Array.Empty<(double, double, string)>());
         Status = "Off";
     }
@@ -88,6 +106,12 @@ public sealed class HueSync : IDisposable
     /// <summary>One round: every lamp whose colour changed gets one command. Exposed for tests.</summary>
     internal async Task SendOnce(HueSettings s, double fadeSeconds, CancellationToken ct)
     {
+        if (_suspended)
+        {
+            if (_saved != null) await RestoreAll(ct);
+            Status = "Lamps are back to how they were while the PC is locked";
+            return;
+        }
         if (_engine.Paused || _engine.Identifying)
         {
             Status = _engine.Paused ? "Paused" : "Waiting while fans are being found";
@@ -101,12 +125,32 @@ public sealed class HueSync : IDisposable
             var c = colors[i];
             int bri = HueColor.Brightness(c, s.Brightness);
             if (_last.TryGetValue(lamps[i].Id, out var prev) && prev.Bri == bri && Close(prev.Color, c)) continue;
+            if (_saved is null)
+            {
+                var all = await _client.GetStatesAsync(ct);
+                _saved = lamps.Where(l => all.ContainsKey(l.Id)).ToDictionary(l => l.Id, l => all[l.Id]);
+            }
             if (sent > 0) await Task.Delay(110, ct); // stay under the bridge's ~10 commands a second
             await _client.SetLightAsync(lamps[i].Id, HueColor.ToXy(c), bri, fadeSeconds, ct);
             _last[lamps[i].Id] = (c, bri);
             sent++;
         }
         Status = $"Running: {lamps.Count} lamps";
+    }
+
+    /// <summary>Puts every lamp back the way it was before the first change, with a soft 2 s fade.</summary>
+    internal async Task RestoreAll(CancellationToken ct)
+    {
+        var saved = _saved;
+        if (saved is null) return;
+        int n = 0;
+        foreach (var (id, state) in saved)
+        {
+            if (n++ > 0) await Task.Delay(110, ct);
+            await _client.RestoreAsync(id, state, 2.0, ct);
+        }
+        _saved = null;
+        _last.Clear();
     }
 
     private static bool Close(Rgb a, Rgb b) =>
