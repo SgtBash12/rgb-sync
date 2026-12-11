@@ -547,7 +547,6 @@ public partial class App : Application
         _panel.ShowNearTray();
     }
 
-    public bool FocusMode => _focus;
 
     public void SetPaused(bool paused)
     {
