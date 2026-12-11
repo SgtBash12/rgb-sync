@@ -115,9 +115,23 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
                         <StackPanel>
                             <TextBlock Text="Profile" Style="{StaticResource Heading}" Margin="0,0,0,4"/>
+                            <ItemsControl x:Name="FavoritesBar" Focusable="False" Margin="0,0,0,4">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Content="{Binding Label}" Tag="{Binding Name}" Click="Favorite_Click" MinWidth="0" Margin="0,0,6,6"
+                                                AutomationProperties.Name="{Binding Name}" ToolTip="Switch to this favourite"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Content="Delete" Click="DeleteProfile_Click" Margin="6,0,0,0"
                                         ToolTip="Delete this profile"/>
+                                <ToggleButton x:Name="FavoriteToggle" DockPanel.Dock="Right" Content="☆" Click="FavoriteToggle_Click" Margin="6,0,0,0" MinWidth="36"
+                                              Style="{StaticResource BaseButton}" ToolTip="Pin this profile as a favourite: it goes to the top of the list, the tray menu and the tray panel"
+                                              AutomationProperties.Name="Favourite"/>
                                 <ComboBox x:Name="ProfileBox" SelectionChanged="ProfileBox_SelectionChanged" MinHeight="32"
                                           AutomationProperties.Name="Profile"/>
                             </DockPanel>
@@ -131,7 +145,8 @@
                                      AutomationProperties.Name="Effect">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <StackPanel AutomationProperties.Name="{Binding Name}">
+                                        <StackPanel AutomationProperties.Name="{Binding Name}" MouseEnter="Tile_MouseEnter" MouseLeave="Tile_MouseLeave"
+                                                    ToolTip="{Binding Help}">
                                             <Border Height="40" CornerRadius="5" Background="{Binding Thumbnail}"/>
                                             <TextBlock Text="{Binding Name}" Margin="2,6,0,0" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
@@ -216,6 +231,13 @@
                                 <c:ValueSlider x:Name="MetricMinSlider" Label="First colour at" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" Default="35" Format="0"/>
                                 <c:ValueSlider x:Name="MetricMaxSlider" Label="Last colour at" Minimum="0" Maximum="100" SmallChange="1" LargeChange="5" Default="80" Format="0"/>
                                 <TextBlock x:Name="MetricNowText" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,14,0,0">
+                                <TextBlock Text="Parts" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="Give the RAM, the graphics card or the keyboard and mouse their own effect, for example a soft still colour while the fans breathe. Fans, pump and Hue lamps always show the effect above. Saved with the profile."/>
+                                <StackPanel x:Name="PartsPanel" Margin="0,6,0,0"/>
                             </StackPanel>
                             <Border Height="12"/>
                         </StackPanel>
@@ -435,6 +457,26 @@
                                 <c:ValueSlider x:Name="NightLevelSlider" Label="Night brightness" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1"
                                                Default="0.15" DisplayScale="100" Format="0" Unit="%"/>
                                 <CheckBox x:Name="LockBox" Content="Turn the lights off while the PC is locked (Win+L)" Click="Night_Changed" Margin="0,10,0,0"/>
+                                <TextBlock Style="{StaticResource Hint}" Text="Hue lamps that follow the case go back to how they were before RgbSync while the PC is locked, and when it shuts down."/>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource Card}">
+                            <StackPanel>
+                                <TextBlock Text="Evening warmth" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Hint}"
+                                           Text="In the evening every effect slowly turns warmer and a little dimmer, like lamps at dusk, and is back to normal by morning. It eases in over 90 minutes, so you won't see it change. Screen sync keeps true colours."/>
+                                <CheckBox x:Name="WarmthBox" Content="Warmer colours in the evening" Click="Warmth_Changed" Margin="0,6,0,0"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                    <TextBlock Text="From " VerticalAlignment="Center"/>
+                                    <TextBox x:Name="WarmthStartBox" Width="64" MinHeight="30" LostFocus="Warmth_Changed" AutomationProperties.Name="Warmth starts at"/>
+                                    <TextBlock Text="  to " VerticalAlignment="Center"/>
+                                    <TextBox x:Name="WarmthEndBox" Width="64" MinHeight="30" LostFocus="Warmth_Changed" AutomationProperties.Name="Warmth ends at"/>
+                                    <TextBlock Text="  (HH:mm)" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <c:ValueSlider x:Name="WarmthSlider" Label="How warm" Minimum="0.1" Maximum="1" SmallChange="0.05" LargeChange="0.1"
+                                               Default="0.7" DisplayScale="100" Format="0" Unit="%"/>
+                                <TextBlock x:Name="WarmthNowText" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </Border>
 
@@ -589,6 +631,8 @@
                                 <TextBlock Text="Transitions" Style="{StaticResource Heading}"/>
                                 <c:ValueSlider x:Name="TransitionSlider" Label="Transition time" Minimum="0" Maximum="2" SmallChange="0.05" LargeChange="0.25"
                                                Default="0.4" DisplayScale="1000" Format="0" Unit="ms" Help="How quickly a light can go from off to fully on. Short is crisp and responsive; longer is softer and calmer."/>
+                                <c:ValueSlider x:Name="ProfileFadeSlider" Label="Profile crossfade" Minimum="0" Maximum="10" SmallChange="0.5" LargeChange="1"
+                                               Default="4" Format="0.0" Unit="s" Help="When you switch profiles (by hand, from the tray, for a program or for focus mode), the old one blends into the new one over this time. Editing an effect still shows changes at once."/>
                             </StackPanel>
                         </Border>
 

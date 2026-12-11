@@ -117,11 +117,12 @@ public partial class MainWindow
     private void LoadProfileList()
     {
         _loading = true;
-        var profiles = _app.Store.ListProfiles();
+        var profiles = Schedule.FavoritesFirst(_app.Store.ListProfiles(), _app.Settings.Favorites);
         ProfileBox.ItemsSource = profiles;
         AutoProfileColumn.ItemsSource = profiles;
         ProfileBox.SelectedItem = _app.Settings.ActiveProfile;
         _loading = false;
+        RefreshFavorites();
     }
 
     private void ProfileBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -267,6 +268,7 @@ public partial class MainWindow
         _keyframes.Clear();
         foreach (var k in s.Keyframes)
             _keyframes.Add(new KeyframeRow { Time = k.Time, Colors = string.Join(", ", k.Colors) });
+        LoadParts(s.Parts);
         _loading = false;
         _current = ReadEffectFromControls();
         UpdateEditorLabels(_current);
@@ -291,6 +293,7 @@ public partial class MainWindow
             .Where(k => k.Time >= 0)
             .Select(k => new Keyframe { Time = k.Time, Colors = SplitColors(k.Colors) })
             .ToList(),
+        Parts = ReadParts(),
     };
 
     private static List<string> SplitColors(string? text) =>

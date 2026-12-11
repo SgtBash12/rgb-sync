@@ -11,14 +11,20 @@ RgbSync never writes to the hardware directly.
 
 - **Effects:** static, gradient, wave, rainbow, breathing, colour cycle, fan spin, and your own keyframe patterns.
 - **Live preview** of the whole case while you edit.
-- **Profiles** you can save, switch from the tray, and import or export as `.rgbprofile.json` files.
+- **Profiles** you can save, switch from the tray, and import or export as `.rgbprofile.json` files. Switching
+  blends the old profile into the new one over 4 seconds (adjustable under Settings → Transitions).
+- **Favourites:** pin profiles with ☆ next to the profile list. They come first in the list and the tray menu, and as buttons in the tray panel.
+- **Tray panel:** one click on the tray icon opens a small panel with brightness, favourites, focus and pause. Double-click opens the full window.
+- **Parts:** give the RAM, the graphics card or the keyboard and mouse their own effect (a still colour, slow breathing, slow colour cycle or off), saved with the profile.
+- **Live effect previews:** hover over an effect in the gallery to see it move with your colours.
+- **Evening warmth** (Automation): colours slowly turn warmer and a little dimmer in the evening and are back to normal by morning. Off until you turn it on.
 - **Find your fans:** a guided setup walks every ARGB header, lights one fan at a time in white, and you click
   where it sits in the case picture. No need to know which fan is plugged in where.
 - **Any case:** pick a case type (FRAME 4000D, mid-tower, compact, dual chamber or empty), then move, resize,
   rename, add or remove the fan places under Case map → Your case. Fans already found follow their place.
 - **Philips Hue:** lamps in a room or zone follow the case effects through the bridge on your network. Each lamp
   takes the colour the effect has at its place around the PC and fades there softly (1.5 s by default). They go
-  dark when Windows is locked and keep their colour when the PC shuts down.
+  back to how they were before RgbSync while Windows is locked and when the PC shuts down. They show as named bulbs on the map.
 - **Case map:** click a fan, the pump or a strip in the preview and drag it (or use the arrow keys) to adjust.
 - **Screen sync:** the case follows your screen (whole-screen average or mapped by position). The capture is a
   48×27 image kept in memory only, and only while that effect runs.

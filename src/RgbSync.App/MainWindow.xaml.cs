@@ -29,8 +29,10 @@ public partial class MainWindow : Window
         InitializeComponent();
         VersionText.Text = $"RgbSync {typeof(App).Assembly.GetName().Version?.ToString(3)}";
 
+        InitParts();
         InitEffects();
         InitSettings();
+        InitV15Settings();
         InitCaseMap();
         InitCaseEditor();
         InitHue();
