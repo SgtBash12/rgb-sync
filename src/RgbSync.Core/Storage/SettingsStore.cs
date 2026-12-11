@@ -24,6 +24,19 @@ public sealed class AppSettings
     /// </summary>
     public double TransitionSeconds { get; set; } = 0.4;
 
+    /// <summary>How long one profile takes to blend into the next when switching (seconds). 0 = at once.</summary>
+    public double ProfileFadeSeconds { get; set; } = 4;
+
+    /// <summary>Colours turn warmer and a little dimmer in the evening, and back to normal by morning.</summary>
+    public bool WarmthEnabled { get; set; }
+    public string WarmthStart { get; set; } = "20:00";
+    public string WarmthEnd { get; set; } = "07:00";
+    /// <summary>How warm it gets at the warmest, 0..1.</summary>
+    public double WarmthStrength { get; set; } = 0.7;
+
+    /// <summary>Profiles pinned to the top of the profile list, the tray menu and the tray panel.</summary>
+    public List<string> Favorites { get; set; } = new();
+
     /// <summary>1.0.2: the calmer defaults (longer transitions) were applied once to older settings.</summary>
     public bool SmoothDefaultsApplied { get; set; }
 
@@ -92,6 +105,30 @@ public static class Schedule
             return false;
         if (s == e) return false;
         return s < e ? now >= s && now < e : now >= s || now < e;
+    }
+
+    /// <summary>
+    /// Evening warmth for a time of day, 0..1: rises over <paramref name="rampMinutes"/> after
+    /// <paramref name="start"/> and falls back to 0 over the same time before <paramref name="end"/>.
+    /// </summary>
+    public static double WarmthAt(TimeOnly now, string start, string end, double rampMinutes = 90)
+    {
+        if (!IsNight(now, start, end)) return 0;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        TimeOnly.TryParse(start, inv, out var s);
+        TimeOnly.TryParse(end, inv, out var e);
+        double sinceStart = (now - s).TotalMinutes; // TimeOnly subtraction wraps past midnight
+        double untilEnd = (e - now).TotalMinutes;
+        double ramp = Math.Max(rampMinutes, 1);
+        return Math.Clamp(Math.Min(sinceStart, untilEnd) / ramp, 0, 1);
+    }
+
+    /// <summary>Profiles with the favourites first (in the order they were pinned), then the rest in their usual order.</summary>
+    public static List<string> FavoritesFirst(IEnumerable<string> profiles, IEnumerable<string> favorites)
+    {
+        var all = profiles.ToList();
+        var fav = favorites.Where(all.Contains).Distinct().ToList();
+        return fav.Concat(all.Where(p => !fav.Contains(p))).ToList();
     }
 
     /// <summary>Finds the profile for a program name (case-insensitive, ".exe" optional).</summary>
