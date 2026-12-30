@@ -81,8 +81,9 @@ speeds, history and drive health. It only reads them; the BIOS still controls th
 - **Administrator rights:** both setup buttons start RgbSync itself once with administrator rights. No scripts are used, and only an
   administrator can change the two scheduled tasks. Keep `RgbSync.exe` and OpenRGB in `C:\Program Files`: anywhere else, a
   harmful program could replace them and get those rights at the next prompt or sign-in. `RgbSync.exe` isn't signed.
-- **Philips Hue:** the bridge is only contacted at an address in your home network. The connection isn't encrypted, and the bridge
-  key is stored in `%APPDATA%\RgbSync\settings.json`.
+- **Philips Hue:** the bridge is only contacted at an address in your home network. The connection is encrypted, and
+  RgbSync checks the bridge's Philips certificate and id before it sends anything. A bridge that is too old for this has to be updated in
+  the Hue app first; the round first-generation bridge doesn't work. The bridge key is stored in `%APPDATA%\RgbSync\settings.json`.
 
 ## Setup
 

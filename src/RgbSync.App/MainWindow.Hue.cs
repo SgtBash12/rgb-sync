@@ -84,7 +84,7 @@ public partial class MainWindow
         HueStatusText.Text = !HuePaired
             ? "Not paired yet. Press the round button on top of the bridge, then click Pair within 30 seconds."
             : _app.Hue is { } hue
-                ? $"Paired with {HueCfg.BridgeIp}. {hue.Status}."
+                ? $"Paired with {HueCfg.BridgeIp}{(HueCfg.BridgeId.Length > 0 ? ", encrypted" : "")}. {hue.Status}."
                 : $"Paired with {HueCfg.BridgeIp}. The lamps aren't following the case right now.";
     }
 
@@ -93,9 +93,6 @@ public partial class MainWindow
         UpdateHueStatus();
         if (HuePaired && !_hueLoaded) _ = LoadHueGroups();
     }
-
-    private HueClient Client(bool paired = true) =>
-        new(App.Http, HueIpBox.Text.Trim(), paired ? HueCfg.Username : "");
 
     private async Task RunHue(string busyText, Func<Task> work)
     {
@@ -111,6 +108,11 @@ public partial class MainWindow
         }
         catch (HueLinkButtonException ex)
         {
+            HueStatusText.Text = ex.Message;
+        }
+        catch (HueCertificateException ex)
+        {
+            Log.Warn("Hue: " + ex.Message);
             HueStatusText.Text = ex.Message;
         }
         catch (Exception ex)
@@ -143,9 +145,12 @@ public partial class MainWindow
         }
         await RunHue("Pairing…", async () =>
         {
-            var client = Client(paired: false);
-            var user = await client.PairAsync();
-            HueCfg.BridgeIp = HueIpBox.Text.Trim();
+            // Pairing may be with a new bridge, so any real one is accepted, and from then on only that one.
+            string id = "", ip = HueIpBox.Text.Trim();
+            using var http = HueConnection.Create(() => id, seen => id = seen);
+            var user = await new HueClient(http, ip).PairAsync();
+            HueCfg.BridgeIp = ip;
+            HueCfg.BridgeId = id;
             HueCfg.Username = user;
             _app.SaveSettings();
             Log.Info("Hue: paired with " + HueCfg.BridgeIp);
@@ -159,7 +164,7 @@ public partial class MainWindow
 
     private async Task LoadHueGroupsCore()
     {
-        var client = new HueClient(App.Http, HueCfg.BridgeIp, HueCfg.Username);
+        var client = new HueClient(_app.HueHttp, HueCfg.BridgeIp, HueCfg.Username);
         var groups = await client.GetGroupsAsync();
         _hueLights = await client.GetLightsAsync();
         _hueLoaded = true;

@@ -42,8 +42,17 @@ public partial class App : Application
 
     public SettingsStore Store { get; } = new();
 
-    /// <summary>Shared for the Hue Bridge; short timeout so a missing bridge never holds anything up.</summary>
+    /// <summary>For "Find bridge", which asks Philips' website. The bridge itself is reached through <see cref="HueHttp"/>.</summary>
     public static readonly System.Net.Http.HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(5) };
+    private System.Net.Http.HttpClient? _hueHttp;
+    /// <summary>Encrypted, and only for the paired bridge. A pairing from before 2.0 learns the bridge's id at the first contact.</summary>
+    public System.Net.Http.HttpClient HueHttp => _hueHttp ??= RgbSync.Core.Hue.HueConnection.Create(() => Settings.Hue.BridgeId, id =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (Settings.Hue.BridgeId.Length > 0) return;
+            Settings.Hue.BridgeId = id;
+            SaveSettings();
+        }));
     public RgbSync.Core.Hue.HueSync? Hue { get; private set; }
     private DateTime _lastHueErrorLog;
 
@@ -618,7 +627,7 @@ public partial class App : Application
         Hue = null;
         var h = Settings.Hue;
         if (!h.Enabled || h.BridgeIp.Length == 0 || h.Username.Length == 0 || !h.Lamps.Any(l => l.Enabled)) return;
-        Hue = new RgbSync.Core.Hue.HueSync(Engine, new RgbSync.Core.Hue.HueClient(Http, h.BridgeIp, h.Username), () => Settings.Hue);
+        Hue = new RgbSync.Core.Hue.HueSync(Engine, new RgbSync.Core.Hue.HueClient(HueHttp, h.BridgeIp, h.Username), () => Settings.Hue);
         Hue.OnError += ex =>
         {
             // The loop retries every 10 s; log at most once a minute.

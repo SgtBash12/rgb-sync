@@ -6,6 +6,8 @@ public sealed class HueSettings
     public string BridgeIp { get; set; } = "";
     /// <summary>The key the bridge gave RgbSync when its button was pressed. Only valid on this bridge.</summary>
     public string Username { get; set; } = "";
+    /// <summary>The bridge's id from its certificate. Only this bridge gets the key.</summary>
+    public string BridgeId { get; set; } = "";
     public string GroupId { get; set; } = "";
     public string GroupName { get; set; } = "";
     /// <summary>Brightness of the lamps relative to the effect (0..1), so the room isn't brighter than wanted.</summary>

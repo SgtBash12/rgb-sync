@@ -86,7 +86,7 @@ public sealed class HueSync : IDisposable
             catch (OperationCanceledException) { return; }
             catch (Exception ex)
             {
-                Status = "Can't reach the Hue Bridge (" + ex.Message + "). Retrying…";
+                Status = ex is HueCertificateException ? ex.Message.TrimEnd('.') : "Can't reach the Hue Bridge (" + ex.Message + "). Retrying…";
                 OnError?.Invoke(ex);
                 await Delay(TimeSpan.FromSeconds(10), ct);
                 continue;

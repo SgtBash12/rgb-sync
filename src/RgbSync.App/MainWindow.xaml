@@ -584,7 +584,7 @@
                             <StackPanel>
                                 <TextBlock Text="Philips Hue Bridge" Style="{StaticResource Heading}"/>
                                 <TextBlock Style="{StaticResource Hint}"
-                                           Text="Hue lamps can follow the case effects, so the room glows along with the PC. They change softly: each lamp fades to its new colour over a second or two. They go dark when the PC is locked, dim with the night schedule, and keep their colour when the PC shuts down."/>
+                                           Text="Hue lamps can follow the case effects, so the room glows along with the PC. They change softly: each lamp fades to its new colour over a second or two. They dim with the night schedule, and go back to how they were when the PC is locked or shuts down. The connection is encrypted."/>
                                 <WrapPanel Margin="0,8,0,0">
                                     <TextBox x:Name="HueIpBox" Width="150" MinHeight="30" Margin="0,0,6,6" AutomationProperties.Name="Bridge IP address"
                                              ToolTip="The bridge's address on your network, for example 192.168.1.20. The Hue app shows it under Settings → My Hue system → Bridge."/>

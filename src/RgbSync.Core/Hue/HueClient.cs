@@ -15,11 +15,11 @@ public sealed class HueLinkButtonException() : Exception("Press the round button
 public sealed class HueClient(HttpClient http, string bridgeIp, string username = "")
 {
     public string Username { get; private set; } = username;
-    private string Base => IsBridgeAddress(bridgeIp) ? $"http://{bridgeIp}/api"
+    private string Base => IsBridgeAddress(bridgeIp) ? $"https://{bridgeIp}/api"
         : throw new InvalidOperationException("The bridge's address has to be one from your own network, such as 192.168.1.20.");
 
     /// <summary>
-    /// Only a plain IPv4 address in a home network. The bridge key travels unencrypted, so it must never go to the internet.
+    /// Only a plain IPv4 address in a home network. The bridge key must never go to the internet.
     /// </summary>
     public static bool IsBridgeAddress(string? text)
     {
