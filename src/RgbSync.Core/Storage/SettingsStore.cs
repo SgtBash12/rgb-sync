@@ -279,10 +279,21 @@ public sealed class SettingsStore
             File.Copy(f, Path.Combine(ProfilesFolder, Path.GetFileName(f)), overwrite: true);
         var marker = Path.Combine(backupFolder, "builtins.txt");
         if (File.Exists(marker)) File.Copy(marker, Path.Combine(Folder, "builtins.txt"), overwrite: true);
+        _written.Clear();
         WriteAtomic(SettingsPath, File.ReadAllText(settings));
     }
 
-    public void SaveSettings(AppSettings settings) => WriteAtomic(SettingsPath, JsonSerializer.Serialize(settings, Json));
+    public void SaveSettings(AppSettings settings) => WriteIfChanged(SettingsPath, JsonSerializer.Serialize(settings, Json));
+
+    private readonly Dictionary<string, string> _written = new();
+
+    /// <summary>Skips the write when the file already holds this content, which also keeps the "previous" copy useful.</summary>
+    private void WriteIfChanged(string path, string content)
+    {
+        if (_written.TryGetValue(path, out var last) && last == content && File.Exists(path)) return;
+        WriteAtomic(path, content);
+        _written[path] = content;
+    }
 
     public IReadOnlyList<string> ListProfiles()
     {
@@ -311,7 +322,7 @@ public sealed class SettingsStore
 
     public void SaveDrafts(Dictionary<string, EffectSettings> drafts)
     {
-        if (drafts.Count > 0) WriteAtomic(DraftsPath, JsonSerializer.Serialize(drafts, Json));
+        if (drafts.Count > 0) WriteIfChanged(DraftsPath, JsonSerializer.Serialize(drafts, Json));
         else if (File.Exists(DraftsPath)) File.Delete(DraftsPath);
     }
 
@@ -340,6 +351,7 @@ public sealed class SettingsStore
     public static (string Name, EffectSettings Effect) ReadProfileFile(string path)
     {
         EffectSettings? effect;
+        if (new FileInfo(path).Length > MaxProfileBytes) throw new InvalidDataException("This file is too big to be an RgbSync profile.");
         try
         {
             effect = JsonSerializer.Deserialize<EffectSettings>(File.ReadAllText(path), Json);
@@ -348,14 +360,41 @@ public sealed class SettingsStore
         {
             throw new InvalidDataException("This file isn't an RgbSync profile.", ex);
         }
-        if (effect is null || !Enum.IsDefined(effect.Type)) throw new InvalidDataException("This file isn't an RgbSync profile.");
-        effect.Colors = effect.Colors.Where(c => Model.Rgb.TryParse(c, out _)).ToList();
+        if (effect is null) throw new InvalidDataException("This file isn't an RgbSync profile.");
+        Clean(effect, inner: false);
         var name = Path.GetFileName(path);
         foreach (var ext in new[] { ".json", ".rgbprofile" })
             if (name.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) name = name[..^ext.Length];
         name = new string(name.Select(ch => InvalidNameChars.Contains(ch) ? '_' : ch).ToArray()).Trim();
         if (name.Length == 0) name = "Imported";
         return (name, effect);
+    }
+
+    private const long MaxProfileBytes = 1 << 20;
+    private const int MaxColors = 64, MaxKeyframes = 500;
+
+    /// <summary>A profile from somewhere else can hold anything. Broken values would stop the lights, so they are removed.</summary>
+    private static void Clean(EffectSettings e, bool inner)
+    {
+        if (!Enum.IsDefined(e.Type) || !Enum.IsDefined(e.ScreenMode) || !Enum.IsDefined(e.Metric))
+            throw new InvalidDataException("This file isn't an RgbSync profile.");
+        static List<string> Good(List<string>? colors) => (colors ?? new()).Where(c => Model.Rgb.TryParse(c, out _)).Take(MaxColors).ToList();
+        static double In(double v, double min, double max) => Math.Clamp(v, min, max);
+        e.Colors = Good(e.Colors);
+        e.Keyframes = (e.Keyframes ?? new()).Where(k => k is not null).Take(MaxKeyframes)
+            .Select(k => new Keyframe { Time = In(k.Time, 0, 86400), Colors = Good(k.Colors) }).ToList();
+        e.Speed = In(e.Speed, 0, 20);
+        e.Scale = In(e.Scale, 0, 100);
+        e.Direction = In(e.Direction, -3600, 3600);
+        e.LoopBlend = In(e.LoopBlend, 0, 86400);
+        e.MetricMin = In(e.MetricMin, -1000, 10000);
+        e.MetricMax = In(e.MetricMax, -1000, 10000);
+        // Parts have no parts of their own.
+        if (inner) e.Parts = null;
+        if (e.Parts is null) return;
+        foreach (var (part, effect) in e.Parts.ToList())
+            if (effect is null || !Enum.IsDefined(part)) e.Parts.Remove(part);
+            else Clean(effect, inner: true);
     }
 
     private string ProfilePath(string name)

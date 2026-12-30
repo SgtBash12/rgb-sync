@@ -198,7 +198,7 @@ public sealed class HistoryPage : Grid
         Load();
     }
 
-    private void Export()
+    private async void Export()
     {
         var dlg = new Microsoft.Win32.SaveFileDialog { FileName = $"RgbSync history {DateTime.Now:yyyy-MM-dd}.csv", Filter = "CSV for spreadsheets|*.csv" };
         if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
@@ -206,7 +206,9 @@ public sealed class HistoryPage : Grid
         var from = _fixed?.From ?? to - _period;
         try
         {
-            _app.Monitor.History.Export(dlg.FileName, from, to);
+            _exported.Text = "Saving…";
+            var history = _app.Monitor.History;
+            await Task.Run(() => history.Export(dlg.FileName, from, to));
             _exported.Text = "Saved to " + dlg.FileName;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _exported.Text = "Couldn't save the file: " + ex.Message; }

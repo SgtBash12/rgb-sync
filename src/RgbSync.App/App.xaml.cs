@@ -73,13 +73,6 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (SensorSetup.HandleArguments(e.Args) is { } exitCode)
-        {
-            // Started again with administrator rights to set up the sensor helper: do only that.
-            Environment.Exit(exitCode);
-            return;
-        }
-
         _singleInstance = new Mutex(true, @"Local\RgbSync.SingleInstance", out bool first);
         if (!first && e.Args.Contains("--restarted"))
         {

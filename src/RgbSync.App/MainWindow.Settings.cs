@@ -197,7 +197,7 @@ public partial class MainWindow
     private void BlenderAddon_Click(object sender, RoutedEventArgs e)
     {
         var path = _app.ExportBlenderAddon();
-        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
     }
 
     private void TestAlert_Click(object sender, RoutedEventArgs e)
@@ -262,26 +262,31 @@ public partial class MainWindow
         UpdateStatusBar();
     }
 
-    private void CreateOpenRgbTask_Click(object sender, RoutedEventArgs e)
+    private async void CreateOpenRgbTask_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            bool ok = Startup.CreateOpenRgbTask(_app.Settings.OpenRgbPath, _app.Settings.OpenRgbPort);
+            var exe = _app.Settings.OpenRgbPath;
+            if (System.IO.File.Exists(exe) && Startup.AnyoneCanChange(exe) && MessageBox.Show(this,
+                    $"OpenRGB is in {System.IO.Path.GetDirectoryName(exe)}, where any program can change it without asking. It will run with administrator rights, so a harmful program could use it to get those rights too.\n\n"
+                    + "Safer: choose Cancel, move the OpenRGB folder to C:\\Program Files, pick OpenRGB.exe there with Browse, and try again.\n\nContinue with it where it is now?",
+                    "RgbSync", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            bool ok = await Startup.SetUpOpenRgbAsync(exe, _app.Settings.OpenRgbPort);
             MessageBox.Show(this, ok
                     ? $"Done. Windows will start OpenRGB at sign-in (task \"{Startup.OpenRgbTaskName}\"), and the firewall rule \"{Startup.FirewallRuleName}\" keeps other devices on the network away from OpenRGB."
-                    : "Windows did not finish the setup. Did you accept the administrator prompt?",
+                    : "The administrator prompt was cancelled, so nothing was changed.",
                 "RgbSync");
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            MessageBox.Show(this, "The administrator prompt was cancelled, so nothing was changed.", "RgbSync");
         }
         catch (Exception ex)
         {
+            Log.Error("OpenRGB setup", ex);
             MessageBox.Show(this, ex.Message, "RgbSync");
         }
+        UpdateGuide(checkWindows: true);
     }
 
+    private static string Explorer => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+
     private void OpenFolder_Click(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_app.Store.Folder}\"") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(Explorer, $"\"{_app.Store.Folder}\"") { UseShellExecute = true });
 }

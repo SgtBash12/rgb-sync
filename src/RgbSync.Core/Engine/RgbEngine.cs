@@ -58,6 +58,8 @@ public sealed class RgbEngine : IDisposable
     private bool _paused;
     private bool _blanked;
     private bool _needsRebuild = true;
+    /// <summary>Devices already switched to direct control. Emptied when something else may have changed their mode.</summary>
+    private readonly HashSet<int> _prepared = new();
 
     private IReadOnlyList<RgbDevice> _devices = Array.Empty<RgbDevice>();
     private List<LedPoint> _points = new();
@@ -260,7 +262,7 @@ public sealed class RgbEngine : IDisposable
     public bool Paused
     {
         get { lock (_lock) return _paused; }
-        set { lock (_lock) { _paused = value; _lastSent.Clear(); _needsRebuild = true; } }
+        set { lock (_lock) { _paused = value; _lastSent.Clear(); _prepared.Clear(); _needsRebuild = true; } }
     }
 
     /// <summary>Resizes an ARGB header zone in OpenRGB (the number of LEDs on that chain).</summary>
@@ -270,6 +272,7 @@ public sealed class RgbEngine : IDisposable
         {
             _backend.ResizeZone(device, zone, ledCount);
             _devices = _backend.GetDevices();
+            _prepared.Clear();
             _needsRebuild = true;
             _lastSent.Clear();
         }
@@ -304,6 +307,7 @@ public sealed class RgbEngine : IDisposable
         {
             _blanked = false;
             _lastSent.Clear();
+            _prepared.Clear();
             _needsRebuild = true;
         }
     }
@@ -414,6 +418,7 @@ public sealed class RgbEngine : IDisposable
             _devices = devices;
             DefaultLayout.Fill(_layout, devices);
             _needsRebuild = true;
+            _prepared.Clear();
             _lastSent.Clear();
             _lastContact = _clock.ElapsedMilliseconds;
         }
@@ -436,6 +441,7 @@ public sealed class RgbEngine : IDisposable
             _devices = devices;
             DefaultLayout.Fill(_layout, devices);
             _needsRebuild = true;
+            _prepared.Clear();
             _lastSent.Clear();
             _lastSentAt.Clear();
         }
@@ -460,8 +466,10 @@ public sealed class RgbEngine : IDisposable
         foreach (var dev in EnabledDevices())
         {
             _frame[dev.Index] = new Rgb[dev.LedCount];
-            _backend.PrepareDirect(dev.Index);
+            // Moving a part on the map or its brightness slider rebuilds many times a second; the mode is only set once.
+            if (_prepared.Add(dev.Index)) _backend.PrepareDirect(dev.Index);
         }
+        _prepared.IntersectWith(_frame.Keys);
         _needsRebuild = false;
     }
 

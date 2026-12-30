@@ -119,11 +119,16 @@ public sealed class HealthPage : ScrollViewer
             });
     }
 
+    private string? _drivesShown;
+
     private void ShowDrives()
     {
         var drives = _app.Monitor.Now?.Drives ?? Array.Empty<DriveReading>();
+        var active = _app.Monitor.ActiveAlerts.Where(a => a.Kind == AlertKind.Drive).ToList();
+        var key = string.Join("|", drives) + "|" + string.Join("|", active.Select(a => a.Key));
+        if (key == _drivesShown) return; // drives change twice a minute at most
+        _drivesShown = key;
         _drives.Children.Clear();
-        var active = _app.Monitor.ActiveAlerts;
         foreach (var d in drives)
         {
             var problem = active.FirstOrDefault(a => a.Kind == AlertKind.Drive && a.Key.EndsWith(":" + d.Id, StringComparison.Ordinal));

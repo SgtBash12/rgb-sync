@@ -135,9 +135,9 @@ public partial class MainWindow
 
     private async void HuePair_Click(object sender, RoutedEventArgs e)
     {
-        if (HueIpBox.Text.Trim().Length == 0)
+        if (!HueClient.IsBridgeAddress(HueIpBox.Text.Trim()))
         {
-            HueStatusText.Text = "Type the bridge's address first, or click Find bridge.";
+            HueStatusText.Text = "Type the bridge's address first, such as 192.168.1.20, or click Find bridge.";
             HueIpBox.Focus();
             return;
         }

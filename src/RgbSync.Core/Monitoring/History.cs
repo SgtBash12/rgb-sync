@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace RgbSync.Core.Monitoring;
@@ -114,75 +115,140 @@ public sealed class HistoryStore
     /// </summary>
     public List<HistoryPoint> Load(DateTime fromUtc, DateTime toUtc, int maxPoints = 600)
     {
-        double bucket = Math.Max(RowSeconds, (toUtc - fromUtc).TotalSeconds / Math.Max(1, maxPoints));
+        double bucket = Math.Max(RowSeconds, (toUtc - fromUtc).TotalSeconds / Math.Max(1, maxPoints)) * TimeSpan.TicksPerSecond;
         var result = new List<HistoryPoint>();
-        var group = new List<HistoryPoint>();
-        long current = -1;
+        var sum = new double[Fixed.Length];
+        var count = new int[Fixed.Length];
+        // Thirty days are a quarter of a million rows, so the rows of a point are added up instead of kept.
+        var fans = new Dictionary<string, (double Sum, int Count)>(StringComparer.Ordinal);
+        long current = -1, rows = 0;
+        double ticks = 0;
         void Close()
         {
-            if (group.Count == 0) return;
-            var fans = group.SelectMany(p => p.Fans).GroupBy(f => f.Key).ToDictionary(g => g.Key, g => g.Average(f => f.Value));
-            result.Add(new HistoryPoint
-            {
-                TimeUtc = new DateTime((long)group.Average(p => (double)(p.TimeUtc.Ticks - fromUtc.Ticks)) + fromUtc.Ticks, DateTimeKind.Utc),
-                CpuTemp = Mean(group.Select(p => p.CpuTemp)), GpuTemp = Mean(group.Select(p => p.GpuTemp)), CaseTemp = Mean(group.Select(p => p.CaseTemp)),
-                CpuLoad = Mean(group.Select(p => p.CpuLoad)), GpuLoad = Mean(group.Select(p => p.GpuLoad)),
-                CpuPower = Mean(group.Select(p => p.CpuPower)), GpuPower = Mean(group.Select(p => p.GpuPower)),
-                Fans = fans,
-            });
-            group.Clear();
+            if (rows == 0) return;
+            double? M(int i) => count[i] == 0 ? null : sum[i] / count[i];
+            result.Add(Point(new DateTime((long)(ticks / rows) + fromUtc.Ticks, DateTimeKind.Utc), M, fans.Where(f => f.Value.Count > 0).ToDictionary(f => f.Key, f => f.Value.Sum / f.Value.Count)));
+            Array.Clear(sum);
+            Array.Clear(count);
+            fans.Clear();
+            (ticks, rows) = (0, 0);
         }
-        foreach (var p in Rows(fromUtc, toUtc))
+        Scan(fromUtc, toUtc, (time, values, names) =>
         {
-            long b = (long)((p.TimeUtc - fromUtc).TotalSeconds / bucket);
+            long b = (long)((time - fromUtc).Ticks / bucket);
             if (b != current) Close();
             current = b;
-            group.Add(p);
-        }
+            rows++;
+            ticks += (time - fromUtc).Ticks;
+            for (int i = 0; i < Fixed.Length; i++)
+                if (!double.IsNaN(values[i])) { sum[i] += values[i]; count[i]++; }
+            for (int i = 0; i < names.Length; i++)
+            {
+                double v = values[Fixed.Length + i];
+                if (double.IsNaN(v)) continue;
+                ref var f = ref CollectionsMarshal.GetValueRefOrAddDefault(fans, names[i], out _);
+                f = (f.Sum + v, f.Count + 1);
+            }
+        });
         Close();
         return result;
     }
 
-    /// <summary>All rows of a period, one by one.</summary>
-    public IEnumerable<HistoryPoint> Rows(DateTime fromUtc, DateTime toUtc)
+    private static HistoryPoint Point(DateTime time, Func<int, double?> v, IReadOnlyDictionary<string, double> fans) => new()
     {
+        TimeUtc = time, CpuTemp = v(0), GpuTemp = v(1), CaseTemp = v(2), CpuLoad = v(3), GpuLoad = v(4), CpuPower = v(5), GpuPower = v(6), Fans = fans,
+    };
+
+    /// <summary>Gives every row of a period: its time, its values in column order (NaN = empty; the array is reused) and the fan names.</summary>
+    private void Scan(DateTime fromUtc, DateTime toUtc, Action<DateTime, double[], string[]> row)
+    {
+        byte[] buffer = Array.Empty<byte>();
         for (var day = fromUtc.Date; day <= toUtc.Date; day = day.AddDays(1))
         {
-            string[] lines;
+            int length;
             lock (_lock)
             {
-                var path = FileFor(day);
-                if (!File.Exists(path)) continue;
-                try { lines = File.ReadAllLines(path); } catch (IOException) { continue; }
+                try
+                {
+                    var path = FileFor(day);
+                    if (!File.Exists(path)) continue;
+                    using var file = File.OpenRead(path);
+                    if (file.Length > MaxDayBytes) continue; // not one of ours
+                    if (buffer.Length < file.Length) buffer = new byte[Math.Max(file.Length, 2 << 20)];
+                    length = file.ReadAtLeast(buffer, (int)file.Length, throwOnEndOfStream: false);
+                }
+                catch (IOException) { continue; }
             }
             string[] fans = Array.Empty<string>();
-            foreach (var line in lines)
+            var values = new double[Fixed.Length];
+            ReadOnlySpan<byte> rest = buffer.AsSpan(0, length);
+            while (rest.Length > 0)
             {
-                var c = line.Split(',');
-                if (c[0] == "time")
+                int end = rest.IndexOf((byte)'\n');
+                var line = (end < 0 ? rest : rest[..end]).TrimEnd((byte)'\r');
+                rest = end < 0 ? default : rest[(end + 1)..];
+                int comma = line.IndexOf((byte)',');
+                if (comma < 0) continue;
+                if (line[..comma].SequenceEqual("time"u8))
                 {
-                    fans = c.Skip(1 + Fixed.Length).Select(h => h.StartsWith("fan:", StringComparison.Ordinal) ? h[4..] : h).ToArray();
+                    fans = Encoding.UTF8.GetString(line).Split(',').Skip(1 + Fixed.Length)
+                        .Select(h => h.StartsWith("fan:", StringComparison.Ordinal) ? h[4..] : h).ToArray();
+                    values = new double[Fixed.Length + fans.Length];
                     continue;
                 }
+                if (!Time(line[..comma], out var time) || time < fromUtc || time > toUtc) continue;
+                line = line[(comma + 1)..];
                 // A row can be cut short by a power cut.
-                if (c.Length != 1 + Fixed.Length + fans.Length) continue;
-                if (!DateTime.TryParse(c[0], CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var t)
-                    || t < fromUtc || t > toUtc) continue;
-                double? V(int i) => double.TryParse(c[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : null;
-                var rpm = new Dictionary<string, double>(fans.Length);
-                for (int i = 0; i < fans.Length; i++) if (V(1 + Fixed.Length + i) is { } r) rpm[fans[i]] = r;
-                yield return new HistoryPoint
+                if (line.Count((byte)',') != values.Length - 1) continue;
+                for (int i = 0; i < values.Length; i++)
                 {
-                    TimeUtc = t, CpuTemp = V(1), GpuTemp = V(2), CaseTemp = V(3), CpuLoad = V(4), GpuLoad = V(5), CpuPower = V(6), GpuPower = V(7), Fans = rpm,
-                };
+                    comma = line.IndexOf((byte)',');
+                    var cell = comma < 0 ? line : line[..comma];
+                    values[i] = double.TryParse(cell, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d) ? d : double.NaN;
+                    if (comma >= 0) line = line[(comma + 1)..];
+                }
+                row(time, values, fans);
             }
         }
+    }
+
+    private const long MaxDayBytes = 64 << 20;
+
+    /// <summary>Times are always written as 2026-12-30T12:00:00Z.</summary>
+    private static bool Time(ReadOnlySpan<byte> s, out DateTime time)
+    {
+        time = default;
+        if (s.Length != 20 || s[19] != 'Z') return false;
+        if (!System.Buffers.Text.Utf8Parser.TryParse(s[..4], out int y, out int n) || n != 4) return false;
+        Span<int> p = stackalloc int[5];
+        for (int i = 0; i < 5; i++)
+        {
+            int a = s[5 + i * 3] - '0', b = s[6 + i * 3] - '0';
+            if (a is < 0 or > 9 || b is < 0 or > 9) return false;
+            p[i] = a * 10 + b;
+        }
+        if (y is < 1 or > 9999 || p[0] is < 1 or > 12 || p[1] < 1 || p[1] > DateTime.DaysInMonth(y, p[0]) || p[2] > 23 || p[3] > 59 || p[4] > 59) return false;
+        time = new DateTime(y, p[0], p[1], p[2], p[3], p[4], DateTimeKind.Utc);
+        return true;
+    }
+
+    /// <summary>All rows of a period.</summary>
+    public List<HistoryPoint> Rows(DateTime fromUtc, DateTime toUtc)
+    {
+        var rows = new List<HistoryPoint>();
+        Scan(fromUtc, toUtc, (time, values, names) =>
+        {
+            var rpm = new Dictionary<string, double>(names.Length);
+            for (int i = 0; i < names.Length; i++) if (!double.IsNaN(values[Fixed.Length + i])) rpm[names[i]] = values[Fixed.Length + i];
+            rows.Add(Point(time, i => double.IsNaN(values[i]) ? null : values[i], rpm));
+        });
+        return rows;
     }
 
     /// <summary>Writes a period to one CSV file with local times and one header, ready for a spreadsheet.</summary>
     public void Export(string path, DateTime fromUtc, DateTime toUtc)
     {
-        var rows = Rows(fromUtc, toUtc).ToList();
+        var rows = Rows(fromUtc, toUtc);
         var fans = rows.SelectMany(r => r.Fans.Keys).Distinct().OrderBy(f => f, StringComparer.Ordinal).ToList();
         using var w = new StreamWriter(path, false, new UTF8Encoding(true));
         w.WriteLine("Time,CPU °C,Graphics card °C,Case °C,CPU load %,Graphics card load %,CPU W,Graphics card W" + string.Concat(fans.Select(f => $",{f} rpm")));

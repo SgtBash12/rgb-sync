@@ -15,13 +15,25 @@ public sealed class HueLinkButtonException() : Exception("Press the round button
 public sealed class HueClient(HttpClient http, string bridgeIp, string username = "")
 {
     public string Username { get; private set; } = username;
-    private string Base => $"http://{bridgeIp}/api";
+    private string Base => IsBridgeAddress(bridgeIp) ? $"http://{bridgeIp}/api"
+        : throw new InvalidOperationException("The bridge's address has to be one from your own network, such as 192.168.1.20.");
+
+    /// <summary>
+    /// Only a plain IPv4 address in a home network. The bridge key travels unencrypted, so it must never go to the internet.
+    /// </summary>
+    public static bool IsBridgeAddress(string? text)
+    {
+        if (text is null || text.Count(c => c == '.') != 3 || !System.Net.IPAddress.TryParse(text, out var ip)
+            || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || ip.ToString() != text) return false;
+        var b = ip.GetAddressBytes();
+        return b[0] == 10 || b[0] == 172 && b[1] is >= 16 and < 32 || b[0] == 192 && b[1] == 168 || b[0] == 169 && b[1] == 254;
+    }
 
     /// <summary>Asks Philips' discovery service for bridges on this network.</summary>
     public static async Task<IReadOnlyList<string>> DiscoverAsync(HttpClient http, CancellationToken ct = default)
     {
         var arr = await http.GetFromJsonAsync<JsonArray>("https://discovery.meethue.com/", ct) ?? new JsonArray();
-        return arr.Select(n => n?["internalipaddress"]?.GetValue<string>()).OfType<string>().ToList();
+        return arr.Select(n => n?["internalipaddress"]?.GetValue<string>()).OfType<string>().Where(IsBridgeAddress).ToList();
     }
 
     /// <summary>Pairs with the bridge. Throws <see cref="HueLinkButtonException"/> until its button has been pressed.</summary>

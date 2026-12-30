@@ -742,8 +742,9 @@ public partial class MainWindow
             var c = frame.Colors[i];
             // Keep dark LEDs faintly visible so the layout is always readable.
             var shown = c == Rgb.Black ? Color.FromRgb(45, 47, 52) : Color.FromRgb(c.R, c.G, c.B);
-            if (_dots[i].Fill is SolidColorBrush b && b.Color == shown) continue;
-            _dots[i].Fill = new SolidColorBrush(shown);
+            // The brush is kept and only its colour changes: a new one per light and frame was thousands a second.
+            if (_dots[i].Fill is not SolidColorBrush { IsFrozen: false } b) _dots[i].Fill = new SolidColorBrush(shown);
+            else if (b.Color != shown) b.Color = shown;
         }
     }
 }

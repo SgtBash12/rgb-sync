@@ -66,10 +66,12 @@ public sealed class MonitorHub : IMetricSource, IDisposable
         _recent.Enqueue(r);
         while (_recent.Count > RecentCount) _recent.Dequeue();
 
-        // The crash log comes first: it has to be on the disk if the PC stops a moment later.
-        Crashes.Add(r);
-        Renders.Add(r);
-        History.Add(r);
+        // The crash log comes first: it has to be on the disk if the PC stops a moment later. When the disk is full or
+        // busy, the alerts and the running check still need this reading: the check is what stops the CPU load when it gets hot.
+        Exception? disk = null;
+        Write(() => Crashes.Add(r), ref disk);
+        Write(() => Renders.Add(r), ref disk);
+        Write(() => History.Add(r), ref disk);
         foreach (var a in Health.Check(r)) Alert?.Invoke(a);
 
         if (Check is { Running: true } check)
@@ -77,6 +79,13 @@ public sealed class MonitorHub : IMetricSource, IDisposable
             check.Feed(r);
             FollowCheck(check);
         }
+        if (disk != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(disk);
+    }
+
+    private static void Write(Action save, ref Exception? problem)
+    {
+        try { save(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problem ??= ex; }
     }
 
     public CoolingCheckRun StartCoolingCheck(DateTime nowUtc)

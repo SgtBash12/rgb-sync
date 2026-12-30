@@ -38,7 +38,13 @@ public sealed record SensorFrame
 
     public static SensorFrame? FromLine(string line)
     {
-        try { return JsonSerializer.Deserialize<SensorFrame>(line, Json); }
+        try
+        {
+            var f = JsonSerializer.Deserialize<SensorFrame>(line, Json);
+            // JSON can hold null where the types say there is none.
+            return f?.Sensors is null || f.HelperVersion is null || f.Board is null
+                || f.Sensors.Any(s => s is null || s.Id is null || s.Hardware is null || s.Name is null) ? null : f;
+        }
         catch (JsonException) { return null; }
     }
 }

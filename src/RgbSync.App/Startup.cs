@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Threading.Tasks;
 using Microsoft.Win32;
 
 namespace RgbSync.App;
@@ -32,73 +34,76 @@ public static class Startup
 
     public const string FirewallRuleName = "Block OpenRGB SDK from network (RgbSync)";
 
+    public const string OpenRgbArg = "--set-up-openrgb";
+
     /// <summary>
-    /// With one UAC prompt:
+    /// With one administrator prompt:
     /// 1. creates a Task Scheduler task that starts OpenRGB as administrator (needed for the RAM's SMBus access)
     ///    with its SDK server on, minimised, at sign-in;
     /// 2. adds a Windows Firewall rule that blocks the SDK port (6742) from the network, so only programs on this
     ///    PC can control the lights. Local connections (127.0.0.1) are not affected by the firewall.
+    /// False when the prompt was answered with No.
     /// </summary>
-    public static bool CreateOpenRgbTask(string openRgbExe, int port = 6742)
+    public static Task<bool> SetUpOpenRgbAsync(string openRgbExe, int port = 6742)
     {
-        if (!File.Exists(openRgbExe)) throw new FileNotFoundException("OpenRGB.exe not found. Use Browse to pick it first.", openRgbExe);
-        if (openRgbExe.Contains('"') || openRgbExe.Contains('%')) throw new ArgumentException("The OpenRGB path contains characters that are not supported.");
+        CheckOpenRgbPath(openRgbExe);
+        return Elevated.RunAsync(OpenRgbArg, System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value,
+            port.ToString(CultureInfo.InvariantCulture), openRgbExe);
+    }
 
-        string script = string.Join("\r\n",
-            "@echo off",
-            $"schtasks /Create /F /TN \"{OpenRgbTaskName}\" /SC ONLOGON /DELAY 0000:15 /RL HIGHEST /TR \"\\\"{openRgbExe}\\\" --server --startminimized\"",
-            "if errorlevel 1 exit /b 1",
-            $"netsh advfirewall firewall delete rule name=\"{FirewallRuleName}\" >nul 2>&1",
-            $"netsh advfirewall firewall add rule name=\"{FirewallRuleName}\" dir=in action=block protocol=TCP localport={port} remoteip=any",
-            "if errorlevel 1 exit /b 2",
-            "exit /b 0");
-        var path = Path.Combine(Path.GetTempPath(), "rgbsync-openrgb-setup.cmd");
-        File.WriteAllText(path, script);
+    private static void CheckOpenRgbPath(string exe)
+    {
+        if (!File.Exists(exe)) throw new FileNotFoundException("OpenRGB.exe not found. Use Browse to pick it first.", exe);
+        if (!Path.IsPathFullyQualified(exe) || exe.StartsWith(@"\\", StringComparison.Ordinal) || exe.Contains('"') || exe.Contains('%')
+            || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("OpenRGB has to be an .exe on one of this PC's own drives.");
+    }
+
+    /// <summary>The part that runs with administrator rights. Arguments: the person's SID, the port and OpenRGB.exe.</summary>
+    public static void SetUpOpenRgb(string[] args)
+    {
+        var sid = new System.Security.Principal.SecurityIdentifier(args[1]).Value;
+        int port = int.Parse(args[2], CultureInfo.InvariantCulture);
+        if (port is < 1 or > 65535) throw new ArgumentException("The OpenRGB port isn't valid.");
+        CheckOpenRgbPath(args[3]);
+        Elevated.CreateTask(OpenRgbTaskName, Core.Setup.TaskXml.OpenRgb(args[3], sid));
+        Elevated.Tool("netsh.exe", "advfirewall", "firewall", "delete", "rule", $"name={FirewallRuleName}");
+        var (code, output) = Elevated.Tool("netsh.exe", "advfirewall", "firewall", "add", "rule", $"name={FirewallRuleName}",
+            "dir=in", "action=block", "protocol=TCP", $"localport={port}", "remoteip=any");
+        if (code != 0) throw new InvalidOperationException("OpenRGB starts at sign-in now, but the firewall rule failed: " + output);
+    }
+
+    /// <summary>
+    /// True when any program can change files next to this one without a prompt. OpenRGB runs with administrator rights,
+    /// so in such a folder another program could swap it and get those rights too.
+    /// </summary>
+    public static bool AnyoneCanChange(string exe)
+    {
         try
         {
-            var psi = new ProcessStartInfo("cmd.exe", $"/c \"\"{path}\"\"")
-            {
-                UseShellExecute = true,
-                Verb = "runas",
-                WindowStyle = ProcessWindowStyle.Hidden,
-            };
-            using var p = Process.Start(psi);
-            p?.WaitForExit(20000);
-            return p?.ExitCode == 0;
+            var probe = Path.Combine(Path.GetDirectoryName(exe)!, $".rgbsync-{Guid.NewGuid():N}");
+            using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) { }
+            return !Environment.IsPrivilegedProcess;
         }
-        finally
-        {
-            try { File.Delete(path); } catch { }
-        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>True when an OpenRGB process is running in this session.</summary>
+    public static bool OpenRgbRunning => Process.GetProcessesByName("OpenRGB").Length > 0;
+
+    /// <summary>Runs the sign-in task silently (no prompt). Returns false when the task doesn't exist.</summary>
+    public static bool RunOpenRgbTask() => Tasks("/Run");
+
+    private static bool Tasks(string what)
+    {
+        try { return Elevated.Tool("schtasks.exe", what, "/TN", OpenRgbTaskName).Code == 0; }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { return false; }
     }
 
     /// <summary>
     /// Starts OpenRGB with its SDK server. Uses the sign-in task when it exists (it already has administrator rights,
     /// so there is no prompt); otherwise starts OpenRGB.exe directly, which shows one administrator prompt.
     /// </summary>
-    /// <summary>True when an OpenRGB process is running in this session.</summary>
-    public static bool OpenRgbRunning => Process.GetProcessesByName("OpenRGB").Length > 0;
-
-    /// <summary>Runs the sign-in task silently (no prompt). Returns false when the task doesn't exist.</summary>
-    public static bool RunOpenRgbTask()
-    {
-        try
-        {
-            using var task = Process.Start(new ProcessStartInfo("schtasks.exe", $"/Run /TN \"{OpenRgbTaskName}\"")
-            {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            });
-            return task != null && task.WaitForExit(5000) && task.ExitCode == 0;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
     public static void StartOpenRgb(string openRgbExe)
     {
         if (RunOpenRgbTask()) return;
@@ -113,27 +118,7 @@ public static class Startup
     }
 
     /// <summary>True when the "OpenRGB server (RgbSync)" sign-in task exists.</summary>
-    public static bool OpenRgbTaskExists
-    {
-        get
-        {
-            try
-            {
-                using var p = Process.Start(new ProcessStartInfo("schtasks.exe", $"/Query /TN \"{OpenRgbTaskName}\"")
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                });
-                return p != null && p.WaitForExit(5000) && p.ExitCode == 0;
-            }
-            catch
-            {
-                return false;
-            }
-        }
-    }
+    public static bool OpenRgbTaskExists => Tasks("/Query");
 
     private static string StartMenuShortcut => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.Programs), "RgbSync.lnk");

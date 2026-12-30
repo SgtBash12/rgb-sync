@@ -72,19 +72,25 @@ speeds, history and drive health. It only reads them; the BIOS still controls th
 - **OpenRGB stays local:** the setup button adds a Windows Firewall rule that blocks OpenRGB's SDK port from the
   network. RgbSync connects over 127.0.0.1 only.
 - **No hardware writes beyond colours:** RgbSync never saves to the RAM's or board's own memory.
-- **Privacy:** nothing leaves the PC. Screen capture is never saved. Readings are kept for 30 days in `%APPDATA%\RgbSync`.
+- **Privacy:** nothing leaves your home network. *Find bridge* on the Hue page is the one exception: it asks Philips' website
+  for the address of your bridge. Screen capture is never saved. Readings are kept for 30 days in `%APPDATA%\RgbSync`.
 - **Sensor helper:** CPU, fan and drive readings need administrator rights, so a small separate program does only that. It is
   installed to `C:\Program Files\RgbSync` after one administrator prompt, started by a scheduled task, takes no
   commands and never writes to a fan. It uses the signed [PawnIO](https://pawnio.eu) driver, not WinRing0. RgbSync itself runs without
   administrator rights. Remove the helper again under Settings.
+- **Administrator rights:** both setup buttons start RgbSync itself once with administrator rights. No scripts are used, and only an
+  administrator can change the two scheduled tasks. Keep `RgbSync.exe` and OpenRGB in `C:\Program Files`: anywhere else, a
+  harmful program could replace them and get those rights at the next prompt or sign-in. `RgbSync.exe` isn't signed.
+- **Philips Hue:** the bridge is only contacted at an address in your home network. The connection isn't encrypted, and the bridge
+  key is stored in `%APPDATA%\RgbSync\settings.json`.
 
 ## Setup
 
 1. **Remove or disable RGB Fusion** (Gigabyte Control Center can stay for drivers and BIOS updates).
    Two programs controlling the same lights makes them flicker.
-2. Install **OpenRGB 1.0**. In OpenRGB, open *SDK Server* and click *Start Server* (port 6742).
+2. Put **OpenRGB 1.0** in `C:\Program Files\OpenRGB\`. In OpenRGB, open *SDK Server* and click *Start Server* (port 6742).
 3. Download `RgbSync.exe` from the newest release on the repository's **Releases** page
-   and put it somewhere permanent, for example `C:\Tools\RgbSync\`.
+   and put it somewhere permanent, best `C:\Program Files\RgbSync\`.
 4. Start RgbSync. In **Settings**:
    - tick *Start RgbSync when I sign in to Windows*,
    - browse to `OpenRGB.exe` and click *Start OpenRGB at sign-in* (one administrator prompt; OpenRGB needs

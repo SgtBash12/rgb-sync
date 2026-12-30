@@ -202,9 +202,19 @@ public partial class App
             return;
         }
         string name = "";
-        try { name = File.ReadAllText(path).Trim(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try { name = ReadSignal(path); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         if (name.Length == 0 && !File.Exists(path)) return; // the same file was handled a moment ago
         Monitor.Locked(() => { Monitor.Renders.Started(name.Length > 60 ? name[..60] : name, DateTime.UtcNow); return 0; });
+    }
+
+    /// <summary>The text in a signal file. Any program can write one, so only the start is read, and only one plain line of it.</summary>
+    private static string ReadSignal(string path)
+    {
+        using var reader = new StreamReader(path);
+        var text = new char[256];
+        int n = reader.ReadBlock(text);
+        var line = new string(text, 0, n).Trim().Split('\n')[0];
+        return new string(line.Where(c => !char.IsControl(c)).ToArray()).Trim();
     }
 
     // ---------- desktop readout ----------

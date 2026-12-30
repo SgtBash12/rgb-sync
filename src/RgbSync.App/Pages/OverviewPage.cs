@@ -51,6 +51,8 @@ public sealed class OverviewPage : Grid
     private readonly TextBlock _check = Ui.Text("", color: "Muted");
     private bool _refreshing;
     private string _profilesShown = "";
+    private string? _fansShown, _drivesShown;
+    private readonly List<(ProgressBar Bar, TextBlock Rpm, Chip? Chip)> _fanRows = new();
 
     public OverviewPage()
     {
@@ -198,14 +200,17 @@ public sealed class OverviewPage : Grid
         Show(_gpuNow, r?.GpuTemp, "°C", x => x.GpuTemp);
         Show(_powerNow, r?.TotalPower, "W", x => x.TotalPower);
 
-        _drives.Children.Clear();
-        foreach (var d in r?.Drives ?? Array.Empty<DriveReading>())
+        var drives = r?.Drives ?? Array.Empty<DriveReading>();
+        var drivesKey = string.Join("|", drives);
+        if (drivesKey != _drivesShown) _drives.Children.Clear();
+        foreach (var d in drivesKey == _drivesShown ? Array.Empty<DriveReading>() : drives)
         {
             var parts = new List<string>();
             if (d.Temperature is { } t) parts.Add($"{t:0} °C");
             if (d.UsedPercent is { } u) parts.Add($"{u:0}% full");
             _drives.Children.Add(Ui.Split(Ui.Text(d.Name), Ui.Text(string.Join(", ", parts)).Margin(8)).Margin(0, 4, 0, 4));
         }
+        _drivesShown = drivesKey;
         _drivesHead.Visibility = _drives.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         var (any, clean) = hub.Locked(() => (hub.Cooling.Results.Count > 0, !hub.Cooling.NeedsCleaning));
@@ -261,28 +266,45 @@ public sealed class OverviewPage : Grid
 
     private void ShowFans(Readings? r)
     {
+        var health = _app.Settings.Health;
+        // Without a fan plugged in, a header is left out.
+        var fans = _app.Monitor.Locked(() => (r?.Fans ?? Array.Empty<FanReading>())
+            .Where(f => f.Rpm >= 1 || health.KnownFans.Contains(f.Header) || health.FanNames.ContainsKey(f.Header))
+            .Select(f => (Name: health.NameOf(f.Header), Reading: f)).ToList());
+        var key = string.Join("|", fans.Select(f => f.Name));
+        if (key != _fansShown)
+        {
+            _fansShown = key;
+            BuildFans(fans.Select(f => f.Name));
+        }
+        for (int i = 0; i < fans.Count; i++)
+        {
+            var f = fans[i].Reading;
+            var rpm = $"{f.Rpm:#,0} rpm";
+            _fanRows[i].Bar.Value = Math.Clamp(f.Rpm < 1 ? 0 : f.Percent ?? f.Rpm / 20, 0, 100);
+            _fanRows[i].Rpm.Text = rpm;
+            if (_fanRows[i].Chip is { } chip) Set(chip, rpm);
+        }
+    }
+
+    private void BuildFans(IEnumerable<string> names)
+    {
         foreach (var c in _fanChips) _picture.Children.Remove(c.Box);
         _fanChips.Clear();
+        _fanRows.Clear();
         _fans.Children.Clear();
-        var health = _app.Settings.Health;
         var used = new HashSet<Point>();
-        foreach (var f in r?.Fans ?? Array.Empty<FanReading>())
+        foreach (var name in names)
         {
-            bool known = _app.Monitor.Locked(() => health.KnownFans.Contains(f.Header) || health.FanNames.ContainsKey(f.Header));
-            if (f.Rpm < 1 && !known) continue; // nothing is plugged in there
-            var name = _app.Monitor.Locked(() => health.NameOf(f.Header));
-            var bar = new ProgressBar { Style = Bar(), Value = Math.Clamp(f.Rpm < 1 ? 0 : f.Percent ?? f.Rpm / 20, 0, 100), Width = 72 };
-            var rpm = Ui.Text($"{f.Rpm:#,0} rpm");
+            var bar = new ProgressBar { Style = Bar(), Width = 72 };
+            var rpm = Ui.Text();
             rpm.Width = 72;
             rpm.TextAlignment = TextAlignment.Right;
             _fans.Children.Add(Ui.Split(Ui.Text(name), Ui.Row(bar, rpm)).Margin(0, 5, 0, 5));
+            Chip? chip = null;
             foreach (var (place, at) in FanPlaces)
-                if (string.Equals(place, name, StringComparison.OrdinalIgnoreCase) && used.Add(at))
-                {
-                    var chip = AddChip(name, at);
-                    _fanChips.Add(chip);
-                    Set(chip, $"{f.Rpm:#,0} rpm");
-                }
+                if (string.Equals(place, name, StringComparison.OrdinalIgnoreCase) && used.Add(at)) _fanChips.Add(chip = AddChip(name, at));
+            _fanRows.Add((bar, rpm, chip));
         }
         _fansHead.Visibility = _fans.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         Arrange();

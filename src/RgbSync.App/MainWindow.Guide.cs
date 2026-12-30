@@ -35,15 +35,24 @@ public partial class MainWindow
             ? $"Connected. OpenRGB sees {_app.Engine.Devices.Count} devices."
             : "RgbSync controls the lights through OpenRGB. Start it here, or pick OpenRGB.exe if RgbSync can't find it.";
         Tick(Step1Title, connected);
-        if (checkWindows)
-        {
-            _openRgbTask = Startup.OpenRgbTaskExists;
-            _autostart = Startup.IsEnabled && Startup.StartMenuShortcutExists;
-        }
+        if (checkWindows) _ = CheckWindows();
         Tick(Step2Title, _openRgbTask);
         Tick(Step3Title, _autostart);
         bool fans = _app.Engine.ReadLayout(l => l.Devices.SelectMany(d => d.Groups).Any(g => g.Shape == Core.Model.GroupShape.Ring));
         Tick(Step4Title, fans);
+    }
+
+    private bool _checkingWindows;
+
+    private async System.Threading.Tasks.Task CheckWindows()
+    {
+        _autostart = Startup.IsEnabled && Startup.StartMenuShortcutExists;
+        if (_checkingWindows) return;
+        _checkingWindows = true;
+        // Asking Windows for the task takes a moment, so the window doesn't wait for it.
+        _openRgbTask = await System.Threading.Tasks.Task.Run(() => Startup.OpenRgbTaskExists);
+        _checkingWindows = false;
+        UpdateGuide();
     }
 
     private void Tick(System.Windows.Controls.TextBlock title, bool done)
@@ -112,7 +121,7 @@ public partial class MainWindow
     private void OpenLog_Click(object sender, RoutedEventArgs e)
     {
         if (!System.IO.File.Exists(Log.FilePath)) Log.Info("Log opened");
-        Process.Start(new ProcessStartInfo("notepad.exe", $"\"{Log.FilePath}\"") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "notepad.exe"), $"\"{Log.FilePath}\"") { UseShellExecute = true });
     }
 
     private void Shortcut_Click(object sender, RoutedEventArgs e)

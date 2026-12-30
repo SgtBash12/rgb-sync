@@ -50,6 +50,8 @@ public sealed class CoolingPage : ScrollViewer
         Refresh();
     }
 
+    private string? _tempsShown;
+
     public void Refresh()
     {
         _setup.Refresh();
@@ -79,17 +81,19 @@ public sealed class CoolingPage : ScrollViewer
         _none.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
         _showEmpty.Visibility = fans.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        _temps.Children.Clear();
-        void Temp(string name, double? v)
-        {
-            if (v is { } t) _temps.Children.Add(Ui.Split(Ui.Text(name, color: "Muted"), Ui.Text($"{t:0} °C")).Margin(0, 4, 0, 4));
-        }
+        var temps = new List<(string Name, string Value)>();
+        void Temp(string name, double? v) { if (v is { } t) temps.Add((name, $"{t:0} °C")); }
         Temp("CPU", r?.CpuTemp);
         Temp("Graphics card", r?.GpuTemp);
         Temp("Graphics card, hottest spot", r?.GpuHotspot);
         Temp("Air in the case", r?.CaseTemp);
         Temp("Motherboard power stage", r?.VrmTemp);
         foreach (var d in r?.Drives ?? Array.Empty<DriveReading>()) Temp(d.Name, d.Temperature);
+        var key = string.Join("|", temps);
+        if (key == _tempsShown) return;
+        _tempsShown = key;
+        _temps.Children.Clear();
+        foreach (var (name, value) in temps) _temps.Children.Add(Ui.Split(Ui.Text(name, color: "Muted"), Ui.Text(value)).Margin(0, 4, 0, 4));
         if (_temps.Children.Count == 0) _temps.Children.Add(Ui.Note("No readings yet."));
     }
 
