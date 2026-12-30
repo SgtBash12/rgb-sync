@@ -71,12 +71,23 @@ public sealed class RgbEngine : IDisposable
     private double _lastRenderT = double.NaN;
     private (Rgb Color, int Pulses, double Start)? _flash;
 
+    /// <summary>
+    /// How often the connection is checked when no colour had to be sent. Without this a still effect never notices
+    /// that OpenRGB was restarted, because it has nothing to send.
+    /// </summary>
+    internal int AliveCheckMs { get; set; } = 3000;
+    /// <summary>Wait this long after a device list change before reading it, because OpenRGB sends several in a row.</summary>
+    internal int RescanSettleMs { get; set; } = 1000;
+    private long _lastContact;
+    private long _devicesChangedAt = -1;
+
     public RgbEngine(IRgbBackend backend, LayoutConfig layout, EffectSettings effect, EffectInputs? inputs = null)
     {
         _backend = backend;
         _layout = layout;
         Inputs = inputs ?? EffectInputs.None;
         _effect = BuildSet(effect);
+        _backend.DevicesChanged += (_, _) => Interlocked.Exchange(ref _devicesChangedAt, _clock.ElapsedMilliseconds);
     }
 
     private EffectSet BuildSet(EffectSettings s) => new(
@@ -360,6 +371,7 @@ public sealed class RgbEngine : IDisposable
                 }
                 else
                 {
+                    ReloadDevicesIfChanged();
                     RenderAndSend();
                 }
             }
@@ -403,9 +415,31 @@ public sealed class RgbEngine : IDisposable
             DefaultLayout.Fill(_layout, devices);
             _needsRebuild = true;
             _lastSent.Clear();
+            _lastContact = _clock.ElapsedMilliseconds;
         }
+        Interlocked.Exchange(ref _devicesChangedAt, -1);
         Connected?.Invoke(this, devices);
         SetStatus($"Connected: {devices.Count} devices");
+    }
+
+    /// <summary>After an OpenRGB rescan the device numbers can shift, so the list is read again before more colours go out.</summary>
+    private void ReloadDevicesIfChanged()
+    {
+        long at = Interlocked.Read(ref _devicesChangedAt);
+        if (at < 0 || _clock.ElapsedMilliseconds - at < RescanSettleMs) return;
+        Interlocked.CompareExchange(ref _devicesChangedAt, -1, at);
+        IReadOnlyList<RgbDevice> devices;
+        lock (_lock)
+        {
+            _backend.Refresh();
+            devices = _backend.GetDevices();
+            _devices = devices;
+            DefaultLayout.Fill(_layout, devices);
+            _needsRebuild = true;
+            _lastSent.Clear();
+            _lastSentAt.Clear();
+        }
+        Connected?.Invoke(this, devices);
     }
 
     private void Rebuild()
@@ -593,6 +627,11 @@ public sealed class RgbEngine : IDisposable
         lock (_lock)
         {
             Render(_clock.Elapsed.TotalSeconds);
+            if (_clock.ElapsedMilliseconds - _lastContact >= AliveCheckMs)
+            {
+                _backend.CheckAlive();
+                _lastContact = _clock.ElapsedMilliseconds;
+            }
             if (_blanked) return;
             if (_paused)
             {

@@ -11,7 +11,7 @@ internal sealed class FakeBackend : IRgbBackend
     public int SendCount { get; private set; }
     public bool IsConnected { get; private set; }
 
-    public void Connect() => IsConnected = true;
+    public void Connect() { if (Dead) throw new IOException("refused"); IsConnected = true; }
     public void Disconnect() => IsConnected = false;
     public IReadOnlyList<RgbDevice> GetDevices() => Devices;
     public void PrepareDirect(int device) => Prepared.Add(device);
@@ -26,6 +26,13 @@ internal sealed class FakeBackend : IRgbBackend
         }
     }
     public void ResizeZone(int device, int zone, int ledCount) { }
+    /// <summary>Simulates OpenRGB being closed: the next check or send fails, like a dead socket.</summary>
+    public volatile bool Dead;
+    public int Refreshes { get; private set; }
+    public void CheckAlive() { if (Dead) throw new IOException("connection reset"); }
+    public void Refresh() => Refreshes++;
+    public event EventHandler? DevicesChanged;
+    public void RaiseDevicesChanged() => DevicesChanged?.Invoke(this, EventArgs.Empty);
     public void Dispose() { }
 
     public static FakeBackend ChristiansPc()

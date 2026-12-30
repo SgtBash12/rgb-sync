@@ -85,7 +85,7 @@ public partial class MainWindow
     {
         if (!_app.Engine.IsConnected)
         {
-            MessageBox.Show(this, "RgbSync isn't connected to OpenRGB yet. Use the button in the bar at the top to start OpenRGB, then try again.", "RgbSync");
+            MessageBox.Show(this, "RgbSync isn't connected to OpenRGB yet. Use the button at the bottom left to start OpenRGB, then try again.", "RgbSync");
             return;
         }
         if (!int.TryParse(PerFanBox.Text, out var perFan) || perFan < 1 || perFan > 64)

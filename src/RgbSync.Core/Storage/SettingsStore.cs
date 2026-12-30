@@ -6,6 +6,8 @@ using RgbSync.Core.Hue;
 
 namespace RgbSync.Core.Storage;
 
+public enum OverlayCorner { TopRight, TopLeft, BottomRight, BottomLeft }
+
 public sealed class AppSettings
 {
     public string OpenRgbHost { get; set; } = "127.0.0.1";
@@ -82,6 +84,16 @@ public sealed class AppSettings
 
     /// <summary>Focus mode: one calm, still colour everywhere, no effects, no automatic profiles.</summary>
     public string FocusColor { get; set; } = "#FFF1E0";
+
+    /// <summary>Which health alerts are on, their limits, and the names of the fans.</summary>
+    public Monitoring.HealthSettings Health { get; set; } = new();
+    /// <summary>Remind once a month that the cooling check is due. It never starts by itself.</summary>
+    public bool CoolingReminder { get; set; } = true;
+    public DateTime LastCoolingReminderUtc { get; set; }
+
+    /// <summary>The small readout of temperatures and load on the desktop.</summary>
+    public bool OverlayEnabled { get; set; }
+    public OverlayCorner OverlayCorner { get; set; } = OverlayCorner.TopRight;
 
     /// <summary>The <see cref="DefaultLayout.Version"/> the saved layout was built from.</summary>
     public int LayoutVersion { get; set; }
@@ -165,17 +177,41 @@ public sealed class SettingsStore
 
     public AppSettings LoadSettings()
     {
-        try
+        RecoveredFrom = null;
+        bool damaged = File.Exists(SettingsPath);
+        if (damaged && TryRead<AppSettings>(SettingsPath) is { } ok) return Upgrade(ok);
+        if (damaged)
         {
-            if (File.Exists(SettingsPath))
-                return Upgrade(JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath), Json) ?? new AppSettings());
+            // For example after a power cut. Keep the broken file for a look later, and get it out of the way
+            // so the next save doesn't turn it into the "previous" copy.
+            File.Move(SettingsPath, SettingsPath + ".broken", overwrite: true);
         }
-        catch (JsonException)
+        // The file is damaged, or missing next to its own previous copy: use the newest good copy instead of starting over.
+        var backups = damaged ? ListBackups().Select(b => Path.Combine(b, "settings.json")) : Enumerable.Empty<string>();
+        foreach (var candidate in new[] { SettingsPath + PreviousSuffix }.Concat(backups))
         {
-            // Keep a copy of the broken file and start fresh rather than crash.
-            File.Copy(SettingsPath, SettingsPath + ".broken", overwrite: true);
+            if (TryRead<AppSettings>(candidate) is not { } old) continue;
+            RecoveredFrom = candidate;
+            return Upgrade(old);
         }
         return new AppSettings { LayoutVersion = DefaultLayout.Version };
+    }
+
+    /// <summary>Set when the last <see cref="LoadSettings"/> had to use an older copy because settings.json was damaged.</summary>
+    public string? RecoveredFrom { get; private set; }
+
+    private const string PreviousSuffix = ".previous";
+
+    private static T? TryRead<T>(string path) where T : class
+    {
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Json) : null;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Replaces a layout built from older starting positions; it is rebuilt from the new defaults on connect.</summary>
@@ -262,14 +298,21 @@ public sealed class SettingsStore
     {
         var path = ProfilePath(name);
         if (!File.Exists(path)) return BuiltInProfiles.All.First().Value.Clone();
-        try
-        {
-            return JsonSerializer.Deserialize<EffectSettings>(File.ReadAllText(path), Json) ?? new EffectSettings();
-        }
-        catch (JsonException)
-        {
-            return new EffectSettings();
-        }
+        foreach (var candidate in new[] { path, path + PreviousSuffix }.Concat(ListBackups().Select(b => Path.Combine(b, "profiles", name + ".json"))))
+            if (TryRead<EffectSettings>(candidate) is { } effect) return effect;
+        return BuiltInProfiles.All.TryGetValue(name, out var builtIn) ? builtIn.Clone() : new EffectSettings();
+    }
+
+    private string DraftsPath => Path.Combine(Folder, "unsaved.json");
+
+    /// <summary>Profile edits that weren't saved yet, by profile name. They survive switching profiles and restarts.</summary>
+    public Dictionary<string, EffectSettings> LoadDrafts() =>
+        TryRead<Dictionary<string, EffectSettings>>(DraftsPath) ?? new Dictionary<string, EffectSettings>();
+
+    public void SaveDrafts(Dictionary<string, EffectSettings> drafts)
+    {
+        if (drafts.Count > 0) WriteAtomic(DraftsPath, JsonSerializer.Serialize(drafts, Json));
+        else if (File.Exists(DraftsPath)) File.Delete(DraftsPath);
     }
 
     public void SaveProfile(string name, EffectSettings effect) => WriteAtomic(ProfilePath(name), JsonSerializer.Serialize(effect, Json));
@@ -278,6 +321,7 @@ public sealed class SettingsStore
     {
         var path = ProfilePath(name);
         if (File.Exists(path)) File.Delete(path);
+        if (File.Exists(path + PreviousSuffix)) File.Delete(path + PreviousSuffix);
     }
 
     public static bool IsValidProfileName(string name) =>
@@ -336,10 +380,19 @@ public sealed class SettingsStore
         if (changed) File.WriteAllLines(marker, known.OrderBy(n => n));
     }
 
-    private static void WriteAtomic(string path, string content)
+    /// <summary>
+    /// Writes to a temporary file, makes sure it is really on the disk, then swaps it in and keeps the old file as
+    /// "previous". A power cut at any point leaves at least one complete copy.
+    /// </summary>
+    internal static void WriteAtomic(string path, string content)
     {
         var tmp = path + ".tmp";
-        File.WriteAllText(tmp, content);
+        using (var f = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            f.Write(System.Text.Encoding.UTF8.GetBytes(content));
+            f.Flush(flushToDisk: true);
+        }
+        if (File.Exists(path)) File.Move(path, path + PreviousSuffix, overwrite: true);
         File.Move(tmp, path, overwrite: true);
     }
 }

@@ -53,7 +53,12 @@ public partial class App : Application
     public RgbEngine Engine { get; private set; } = null!;
     public EffectSettings CurrentEffect { get; private set; } = new();
     public ScreenCapture Screen { get; } = new();
-    public SystemMetrics Metrics { get; } = new();
+
+    /// <summary>Profile edits that aren't saved yet, by profile name. They survive switching profiles and restarts.</summary>
+    private Dictionary<string, EffectSettings> _drafts = new();
+    private readonly ProfilePicker _picker = new();
+    private DispatcherTimer? _saveTimer;
+    private string _lastLoggedStatus = "";
 
     /// <summary>Profile chosen automatically because a program is in front, or null.</summary>
     public string? AutoProfile => _autoProfile;
@@ -68,6 +73,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (SensorSetup.HandleArguments(e.Args) is { } exitCode)
+        {
+            // Started again with administrator rights to set up the sensor helper: do only that.
+            Environment.Exit(exitCode);
+            return;
+        }
 
         _singleInstance = new Mutex(true, @"Local\RgbSync.SingleInstance", out bool first);
         if (!first && e.Args.Contains("--restarted"))
@@ -96,10 +107,13 @@ public partial class App : Application
             Log.Error("RgbSync crashed", args.ExceptionObject as Exception);
             // Leave the case on a calm, known colour instead of a frozen frame.
             try { Engine?.Stop(applyFallback: true); } catch { }
+            try { SaveNow(); } catch { }
         };
         System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, args) =>
         {
-            Log.Error("Background task failed", args.Exception);
+            // The OpenRGB client leaves its failed connection attempts behind; those are already in the log as "no OpenRGB".
+            if (!args.Exception.Flatten().InnerExceptions.All(e => e is System.Net.Sockets.SocketException))
+                Log.Error("Background task failed", args.Exception);
             args.SetObserved();
         };
 
@@ -108,9 +122,13 @@ public partial class App : Application
         Log.Info($"RgbSync {Version} started");
         if (!Store.ListProfiles().Contains(Settings.ActiveProfile))
             Settings.ActiveProfile = Store.ListProfiles().First();
-        CurrentEffect = Store.LoadProfile(Settings.ActiveProfile);
+        if (Store.RecoveredFrom is { } recovered) Log.Warn("The settings file was damaged. Used " + recovered);
+        _drafts = Store.LoadDrafts();
+        foreach (var name in _drafts.Keys.Where(n => !Store.ProfileExists(n)).ToList()) _drafts.Remove(name);
+        CurrentEffect = EffectFor(Settings.ActiveProfile);
+        InitMonitoring();
 
-        var inputs = new EffectInputs { Screen = Screen, Metrics = Metrics };
+        var inputs = new EffectInputs { Screen = Screen, Metrics = Monitor };
         Engine = new RgbEngine(new OpenRgbBackend(Settings.OpenRgbHost, Settings.OpenRgbPort), Settings.Layout, CurrentEffect, inputs)
         {
             Brightness = Settings.Brightness,
@@ -122,7 +140,10 @@ public partial class App : Application
         Engine.Connected += (_, _) => Dispatcher.BeginInvoke(SaveSettings);
         Engine.StatusChanged += (_, s) => Dispatcher.BeginInvoke(() =>
         {
-            if (!s.StartsWith("Running", StringComparison.Ordinal)) Log.Info("Status: " + s);
+            // While OpenRGB is closed the same two lines would come back every few seconds.
+            if (!s.StartsWith("Running", StringComparison.Ordinal) && !s.StartsWith("Connecting", StringComparison.Ordinal) && s != _lastLoggedStatus)
+                Log.Info("Status: " + (_lastLoggedStatus = s));
+            else if (s.StartsWith("Running", StringComparison.Ordinal)) _lastLoggedStatus = "";
             if (_tray != null) _tray.Text = Truncate("RgbSync: " + s, 63);
         });
 
@@ -137,8 +158,8 @@ public partial class App : Application
         // Sleep and hibernate: lights off now, back on when the PC wakes up.
         SystemEvents.PowerModeChanged += (_, args) =>
         {
-            if (args.Mode == PowerModes.Suspend) Engine.Blank();
-            else if (args.Mode == PowerModes.Resume) Engine.Unblank();
+            if (args.Mode == PowerModes.Suspend) { Engine.Blank(); MonitorSleeping(true); }
+            else if (args.Mode == PowerModes.Resume) { Engine.Unblank(); MonitorSleeping(false); }
         };
         SystemEvents.SessionSwitch += (_, args) => Dispatcher.BeginInvoke(() =>
         {
@@ -146,6 +167,7 @@ public partial class App : Application
             else if (args.Reason == SessionSwitchReason.SessionUnlock) _locked = false;
             if (Hue != null) Hue.Suspended = _locked;
             UpdateBrightnessFactor();
+            UpdateInputs();
         });
 
         _scheduleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
@@ -173,6 +195,7 @@ public partial class App : Application
         global::RgbSync.App.Startup.RefreshStartMenuShortcut();
         bool minimized = e.Args.Contains("--minimized") && Settings.StartMinimized && Settings.SetupDone;
         if (!minimized) ShowWindow();
+        StartMonitoring();
     }
 
     public static string Version => typeof(App).Assembly.GetName().Version?.ToString(3) ?? "?";
@@ -215,6 +238,12 @@ public partial class App : Application
     public void ApplyEffect(EffectSettings effect, bool fade = false)
     {
         if (_focus) SetFocusMode(false);
+        if (_autoProfile != null)
+        {
+            // Changing a look by hand wins over the automatic profile, or the lights wouldn't show the change.
+            _picker.PickedByHand(DateTime.UtcNow);
+            _autoProfile = null;
+        }
         CurrentEffect = effect;
         Engine.SetEffect(effect, fade ? Settings.ProfileFadeSeconds : 0);
         UpdateInputs();
@@ -223,19 +252,32 @@ public partial class App : Application
     private bool Uses(EffectType type) =>
         CurrentEffect.Type == type || (CurrentEffect.Parts?.Values.Any(p => p.Type == type) ?? false);
 
-    /// <summary>Screen capture and system readings only run while an effect needs them.</summary>
+    /// <summary>Screen capture only runs while an effect needs it and the lights show it.</summary>
     private void UpdateInputs()
     {
-        if (Uses(EffectType.Screen)) Screen.Start(); else Screen.Stop();
-        if (Uses(EffectType.Monitor)) Metrics.Start(); else Metrics.Stop();
+        if (Uses(EffectType.Screen) && !Engine.Paused && !_locked) Screen.Start(); else Screen.Stop();
+    }
+
+    /// <summary>A profile as it should look now: with the edits that weren't saved yet, if there are any.</summary>
+    public EffectSettings EffectFor(string profile) => _drafts.TryGetValue(profile, out var d) ? d.Clone() : Store.LoadProfile(profile);
+
+    public EffectSettings? DraftOf(string profile) => _drafts.TryGetValue(profile, out var d) ? d.Clone() : null;
+
+    /// <summary>Remembers unsaved edits of a profile, or forgets them with null.</summary>
+    public void SetDraft(string profile, EffectSettings? effect)
+    {
+        if (effect != null) _drafts[profile] = effect.Clone();
+        else if (!_drafts.Remove(profile)) return;
+        SaveSettings();
     }
 
     public void LoadProfile(string name)
     {
-        _autoProfile = null;
         if (_focus) SetFocusMode(false);
+        _picker.PickedByHand(DateTime.UtcNow);
+        _autoProfile = null;
         Settings.ActiveProfile = name;
-        ApplyEffect(Store.LoadProfile(name), fade: true);
+        ApplyEffect(EffectFor(name), fade: true);
         SaveSettings();
         _window?.OnProfileLoadedElsewhere();
         _panel?.Refresh();
@@ -250,12 +292,31 @@ public partial class App : Application
         _tray?.ShowBalloonTip(1500, "RgbSync", Settings.ActiveProfile, Forms.ToolTipIcon.None);
     }
 
+    /// <summary>Saves half a second after the last change, so dragging a slider writes the file once.</summary>
     public void SaveSettings()
     {
+        if (_saveTimer is null)
+        {
+            _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(0.5) };
+            _saveTimer.Tick += (_, _) =>
+            {
+                try { SaveNow(); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("Settings couldn't be saved", ex); }
+            };
+        }
+        _saveTimer.Stop();
+        if (!_exiting) _saveTimer.Start();
+    }
+
+    public void SaveNow()
+    {
+        _saveTimer?.Stop();
         Settings.Brightness = Engine.Brightness;
         Settings.Fps = Engine.Fps;
         Settings.FallbackColor = Engine.FallbackColor.ToHex();
-        Engine.ReadLayout(_ => { Store.SaveSettings(Settings); return 0; });
+        // The readings thread learns fans while it runs, so its lock is needed as well.
+        Monitor.Locked(() => Engine.ReadLayout(_ => { Store.SaveSettings(Settings); return 0; }));
+        Store.SaveDrafts(_drafts);
     }
 
     public void ApplyTransition(double seconds)
@@ -273,13 +334,12 @@ public partial class App : Application
         if (Engine.Paused || _focus) return;
         var program = ForegroundApp.Current();
         if (program is null || string.Equals(program, "RgbSync", StringComparison.OrdinalIgnoreCase)) return;
-        var wanted = Schedule.ProfileFor(Settings.AutoProfiles, program);
-        if (wanted != null && !Store.ListProfiles().Contains(wanted)) wanted = null;
+        var wanted = _picker.Pick(Settings.AutoProfiles, program, Store.ProfileExists, DateTime.UtcNow);
         if (wanted == _autoProfile) return;
 
         _autoProfile = wanted;
         // Switch without changing the saved active profile, so leaving the program brings it back.
-        var effect = wanted != null ? Store.LoadProfile(wanted) : Store.LoadProfile(Settings.ActiveProfile);
+        var effect = EffectFor(wanted ?? Settings.ActiveProfile);
         CurrentEffect = effect;
         Engine.SetEffect(effect, Settings.ProfileFadeSeconds);
         UpdateInputs();
@@ -362,7 +422,7 @@ public partial class App : Application
         else
         {
             _autoProfile = null;
-            effect = Store.LoadProfile(Settings.ActiveProfile);
+            effect = EffectFor(Settings.ActiveProfile);
         }
         CurrentEffect = effect;
         Engine.SetEffect(effect, Settings.ProfileFadeSeconds);
@@ -392,8 +452,9 @@ public partial class App : Application
     private void OnSignal(string path)
     {
         var name = Path.GetFileName(path).ToLowerInvariant();
+        if (name is "render-started" or "render-done" or "render-failed") FollowRender(name, path);
         TryDelete(path);
-        if (!Settings.AlertsEnabled || (DateTime.Now - _lastSignal).TotalSeconds < 2) return;
+        if (name == "render-started" || !Settings.AlertsEnabled || (DateTime.Now - _lastSignal).TotalSeconds < 2) return;
         _lastSignal = DateTime.Now;
         if (name == "render-done") Engine.Flash(new Rgb(0, 255, 90), 3);
         else if (name == "render-failed") Engine.Flash(new Rgb(255, 30, 0), 3);
@@ -552,6 +613,7 @@ public partial class App : Application
     {
         Engine.Paused = paused;
         if (_pauseItem != null) _pauseItem.Checked = paused;
+        UpdateInputs();
         _window?.OnPausedChanged();
         _panel?.Refresh();
     }
@@ -585,27 +647,30 @@ public partial class App : Application
         Log.Info(lightsOff ? "Windows is shutting down: lights off" : "Exit");
         if (save)
         {
-            try { SaveSettings(); } catch { /* never block exit */ }
+            try { SaveNow(); } catch { /* never block exit */ }
         }
+        _saveTimer?.Stop();
+        // The window goes first: it puts the header sizes back if the fan finder was running, which needs the connection.
+        try { _window?.Close(); } catch (Exception ex) { Log.Error("Closing the window", ex); }
         _scheduleTimer?.Stop();
         _focusTimer?.Stop();
         _signals?.Dispose();
         _hotkeys?.Dispose();
-        // The Hue lamps are room lights: they go back to how they were before RgbSync took them over.
-        Hue?.Dispose();
         _panel?.Close();
+        StopMonitoring();
         Screen.Dispose();
-        Metrics.Dispose();
         // Full brightness for the fallback colour, even if the PC was locked or in night mode.
         Engine.BrightnessFactor = 1;
         Engine.Stop(applyFallback: true, lightsOff ? Rgb.Black : null);
+        // The Hue lamps are room lights: they go back to how they were before RgbSync took them over. This waits for the
+        // bridge, so it comes after the case: Windows gives a closing program only a few seconds.
+        Hue?.Dispose();
         Engine.Dispose();
         if (_tray != null)
         {
             _tray.Visible = false;
             _tray.Dispose();
         }
-        _window?.Close();
         Shutdown();
     }
 

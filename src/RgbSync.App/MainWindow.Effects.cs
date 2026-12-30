@@ -79,8 +79,20 @@ public partial class MainWindow
         foreach (var s in EffectSliders) s.ValueChanged += (_, _) => EditorChanged();
 
         LoadProfileList();
-        LoadEffectIntoControls(_app.CurrentEffect);
-        MarkSaved();
+        LoadActiveProfile();
+    }
+
+    /// <summary>
+    /// Shows the profile that is being edited. That isn't always the one on the lights: focus mode and automatic
+    /// profiles show something else for a while. Unsaved edits come back as unsaved edits.
+    /// </summary>
+    private void LoadActiveProfile()
+    {
+        var name = _app.Settings.ActiveProfile;
+        LoadEffectIntoControls(_app.Store.LoadProfile(name));
+        _savedJson = Json(_current);
+        if (_app.DraftOf(name) is { } draft) LoadEffectIntoControls(draft);
+        UpdateDirty();
     }
 
     private bool IsDirty => Json(_current) != _savedJson;
@@ -109,9 +121,9 @@ public partial class MainWindow
     {
         LoadProfileList();
         _undo.Clear();
-        LoadEffectIntoControls(_app.CurrentEffect);
-        MarkSaved();
+        LoadActiveProfile();
         UpdateStatusBar();
+        RefreshPage();
     }
 
     private void LoadProfileList()
@@ -128,15 +140,7 @@ public partial class MainWindow
     private void ProfileBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading || ProfileBox.SelectedItem is not string name || name == _app.Settings.ActiveProfile) return;
-        if (IsDirty && MessageBox.Show(this, $"Discard your unsaved changes to \"{_app.Settings.ActiveProfile}\"?", "RgbSync",
-                MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
-        {
-            _loading = true;
-            ProfileBox.SelectedItem = _app.Settings.ActiveProfile;
-            _loading = false;
-            return;
-        }
-        _app.LoadProfile(name);
+        _app.LoadProfile(name); // unsaved changes stay with their profile and come back with it
     }
 
     private void Save_Click(object sender, RoutedEventArgs e) => SaveCurrentProfile(_app.Settings.ActiveProfile);
@@ -159,6 +163,8 @@ public partial class MainWindow
     private void SaveCurrentProfile(string name)
     {
         _app.Store.SaveProfile(name, _current);
+        _app.SetDraft(_app.Settings.ActiveProfile, null);
+        _app.SetDraft(name, null);
         _app.Settings.ActiveProfile = name;
         _app.ApplyEffect(_current);
         _app.SaveSettings();
@@ -178,6 +184,7 @@ public partial class MainWindow
         if (MessageBox.Show(this, $"Delete the profile \"{name}\"? This can't be undone.", "RgbSync",
                 MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
         _app.Store.DeleteProfile(name);
+        _app.SetDraft(name, null);
         _app.LoadProfile(_app.Store.ListProfiles().First());
     }
 
@@ -212,6 +219,7 @@ public partial class MainWindow
                     if (r == MessageBoxResult.No) name += " (imported)";
                 }
                 _app.Store.SaveProfile(name, effect);
+                _app.SetDraft(name, null);
                 imported.Add(name);
             }
             catch (Exception ex)
@@ -221,6 +229,7 @@ public partial class MainWindow
             }
         }
         LoadProfileList();
+        if (imported.Contains(_app.Settings.ActiveProfile)) _app.LoadProfile(_app.Settings.ActiveProfile);
         if (failed.Count > 0)
             MessageBox.Show(this, "These files aren't RgbSync profiles and were skipped:\n" + string.Join("\n", failed), "RgbSync");
         if (imported.Count == 1 && !IsDirty) _app.LoadProfile(imported[0]);
@@ -233,6 +242,7 @@ public partial class MainWindow
         if (_undo.Count == 0) return;
         var previous = _undo.Pop();
         LoadEffectIntoControls(previous);
+        KeepDraft();
         _app.ApplyEffect(_current);
         _lastUndoPush = DateTime.MinValue;
         UpdateDirty();
@@ -242,6 +252,7 @@ public partial class MainWindow
     {
         _undo.Push(_current);
         LoadEffectIntoControls(_app.Store.LoadProfile(_app.Settings.ActiveProfile));
+        KeepDraft();
         _app.ApplyEffect(_current);
         UpdateDirty();
     }
@@ -313,10 +324,14 @@ public partial class MainWindow
         if ((DateTime.Now - _lastUndoPush).TotalMilliseconds > 700) _undo.Push(_current);
         _lastUndoPush = DateTime.Now;
         _current = ReadEffectFromControls();
+        KeepDraft();
         _app.ApplyEffect(_current);
         UpdateEditorLabels(_current);
         UpdateDirty();
     }
+
+    /// <summary>Hands unsaved edits to the app, so they survive a profile switch from anywhere, focus mode and a restart.</summary>
+    private void KeepDraft() => _app.SetDraft(_app.Settings.ActiveProfile, IsDirty ? _current : null);
 
     private void UpdateEditorLabels(EffectSettings s)
     {
@@ -333,7 +348,7 @@ public partial class MainWindow
 
         SpeedSlider.Unit = t == EffectType.Spin ? " turns/s" : " cycles/s";
         SpeedSlider.Refresh();
-        string unit = s.Metric == MetricKind.GpuTemperature ? " °C" : " %";
+        string unit = s.Metric.IsTemperature() ? " °C" : " %";
         MetricMinSlider.Unit = unit;
         MetricMaxSlider.Unit = unit;
         MetricMinSlider.Refresh();
@@ -343,10 +358,10 @@ public partial class MainWindow
     private void UpdateMetricNow()
     {
         if (MonitorPanel.Visibility != Visibility.Visible || MetricBox.SelectedItem is not MetricKind mk) return;
-        var v = _app.Metrics.Read(mk);
+        var v = _app.Monitor.Read(mk);
         MetricNowText.Text = v is null
-            ? "Now: no reading yet (GPU values need the NVIDIA driver)"
-            : $"Now: {v:0} {(mk == MetricKind.GpuTemperature ? "°C" : "%")}";
+            ? "Now: no reading yet. The CPU temperature needs the sensor helper."
+            : $"Now: {v:0} {(mk.IsTemperature() ? "°C" : "%")}";
     }
 
     private static string DirectionName(double deg)

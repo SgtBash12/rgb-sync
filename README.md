@@ -5,9 +5,23 @@ Synced ARGB effects for my PC (Corsair FRAME 4000D build). RgbSync places every 
 really flows from the front fans, over the RAM and GPU, to the rear.
 
 It uses [OpenRGB](https://openrgb.org) as the hardware layer and talks to it over the OpenRGB SDK.
-RgbSync never writes to the hardware directly.
+RgbSync never writes to the hardware directly. Since 2.0 it also shows how the PC is doing: temperatures, fan
+speeds, history and drive health. It only reads them; the BIOS still controls the fans.
 
 ## What it does
+
+### Monitoring
+
+- **Overview:** a picture of the PC with live temperatures and fan speeds at their places, and one line that says if everything is well.
+- **Cooling:** every fan header with its speed. Name each one, so alerts and graphs use your names.
+- **History:** temperature, fan speed and power for the last hour up to 30 days, with Blender renders shaded. Export as CSV.
+- **Alerts:** a Windows-style message when the pump or a fan stops, something overheats, or a drive wears out or fills up. Limits are under Health.
+- **Drive health:** life left, temperature and free space of each SSD.
+- **Cooling check:** a ten-minute measurement you start yourself, compared with the first one, so you see when the filters need cleaning. A reminder comes monthly.
+- **Crash log:** after a freeze or a sudden restart, the last readings before it.
+- **Desktop readout:** a small always-on-top line with temperatures. Off until you turn it on in Settings.
+
+### Lighting
 
 - **Effects:** static, gradient, wave, rainbow, breathing, colour cycle, fan spin, and your own keyframe patterns.
 - **Live preview** of the whole case while you edit.
@@ -46,7 +60,7 @@ RgbSync never writes to the hardware directly.
 - **Settings backups** before each new version first starts, with Restore under Settings → Advanced.
 - **Error log** in `%APPDATA%\RgbSync\log.txt`. On a crash the lights are left on the fallback colour.
 - **OpenRGB starts by itself** in the background whenever it isn't running (through the sign-in task, no prompt).
-- **Shortcuts:** Alt+1 to Alt+5 switch pages. Ctrl+Alt+→/← profile, Ctrl+Alt+↑/↓ brightness, Ctrl+Alt+F focus, Ctrl+Alt+P pause. Brightness presets in the tray.
+- **Shortcuts:** Alt+1 to Alt+7 switch pages. Ctrl+Alt+→/← profile, Ctrl+Alt+↑/↓ brightness, Ctrl+Alt+F focus, Ctrl+Alt+P pause. Brightness presets in the tray.
 - **Tray app** that starts with Windows, reconnects on its own if OpenRGB restarts, and leaves everything
   on one fallback colour (white by default) when you exit it. On shut down, restart, sleep and hibernate the
   lights are turned off first, because many boards keep the ARGB headers powered while the PC is off.
@@ -58,7 +72,11 @@ RgbSync never writes to the hardware directly.
 - **OpenRGB stays local:** the setup button adds a Windows Firewall rule that blocks OpenRGB's SDK port from the
   network. RgbSync connects over 127.0.0.1 only.
 - **No hardware writes beyond colours:** RgbSync never saves to the RAM's or board's own memory.
-- **Privacy:** screen capture and readings never leave the PC and are never saved.
+- **Privacy:** nothing leaves the PC. Screen capture is never saved. Readings are kept for 30 days in `%APPDATA%\RgbSync`.
+- **Sensor helper:** CPU, fan and drive readings need administrator rights, so a small separate program does only that. It is
+  installed to `C:\Program Files\RgbSync` after one administrator prompt, started by a scheduled task, takes no
+  commands and never writes to a fan. It uses the signed [PawnIO](https://pawnio.eu) driver, not WinRing0. RgbSync itself runs without
+  administrator rights. Remove the helper again under Settings.
 
 ## Setup
 
@@ -75,6 +93,7 @@ RgbSync never writes to the hardware directly.
    picture. Click *Nothing lit up* when a header has no more fans. Use *Fewer/More LEDs* or *Shift* if only part
    of a fan lights up. The map is saved at the end.
 6. Pick an effect in **Effects** and save it as a profile.
+7. On **Overview**, click *Set it up* for temperatures and fan speeds, and install PawnIO if it asks for it.
 
 ## Making a release
 
@@ -87,7 +106,7 @@ dotnet test tests/RgbSync.Tests
 dotnet publish src/RgbSync.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
 ```
 
-The app targets Windows (.NET 8, WPF). The core library and tests run on any OS.
+The app targets Windows (.NET 10, WPF). The core library and tests run on any OS.
 
 ## Layout
 
@@ -95,6 +114,7 @@ The app targets Windows (.NET 8, WPF). The core library and tests run on any OS.
 | --- | --- |
 | `src/RgbSync.Core` | Colours, effects, case map, OpenRGB backend, render engine, settings storage |
 | `src/RgbSync.App` | Windows tray app and editor (WPF) |
+| `src/RgbSync.Sensors` | Small helper with administrator rights that reads the sensors (it never writes) |
 | `tests/RgbSync.Tests` | Unit tests for the core |
 
 Settings and profiles are stored in `%APPDATA%\RgbSync`.

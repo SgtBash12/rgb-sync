@@ -214,8 +214,6 @@ public partial class MainWindow
     private void Favorite_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not string name || name == _app.Settings.ActiveProfile) return;
-        if (IsDirty && MessageBox.Show(this, $"Discard your unsaved changes to \"{_app.Settings.ActiveProfile}\"?", "RgbSync",
-                MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         _app.LoadProfile(name);
     }
 

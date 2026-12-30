@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The sensor helper. It runs with administrator rights, so it stays small: it reads sensors and sends them to
+       RgbSync over a local pipe. It takes no commands and changes nothing on the PC. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>RgbSync.Sensors</AssemblyName>
+    <RootNamespace>RgbSync.Sensors</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>2.0.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Pinned test version: 0.9.6 doesn't know the names of this board's sensors and has a bug in giving fans back to
+         the BIOS. Move to the next stable version when it is out. -->
+    <PackageReference Include="LibreHardwareMonitorLib" Version="[0.9.7-pre823]" />
+  </ItemGroup>
+  <!-- Two libraries for Linux and Mac come along with a dependency. Without them everything fits in the one exe, and
+       nothing with administrator rights has to be unpacked into a Temp folder. -->
+  <Target Name="DropUnixLibraries" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(Filename)').Contains('MonoPosixHelper'))" />
+    </ItemGroup>
+  </Target>
+  <ItemGroup>
+    <ProjectReference Include="..\RgbSync.Core\RgbSync.Core.csproj" />
+  </ItemGroup>
+</Project>

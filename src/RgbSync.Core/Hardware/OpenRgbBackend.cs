@@ -26,6 +26,12 @@ public sealed class OpenRgbBackend(string host = "127.0.0.1", int port = 6742) :
         Refresh();
     }
 
+    public void CheckAlive()
+    {
+        var client = _client ?? throw new InvalidOperationException("Not connected to OpenRGB.");
+        client.GetControllerCount();
+    }
+
     public void Refresh()
     {
         var client = _client ?? throw new InvalidOperationException("Not connected to OpenRGB.");

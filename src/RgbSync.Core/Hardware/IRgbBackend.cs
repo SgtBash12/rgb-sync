@@ -14,4 +14,10 @@ public interface IRgbBackend : IDisposable
     void PrepareDirect(int device);
     void SetLeds(int device, ReadOnlySpan<Rgb> colors);
     void ResizeZone(int device, int zone, int ledCount);
+    /// <summary>Asks the other side for a small reply. Throws when the connection is gone.</summary>
+    void CheckAlive();
+    /// <summary>Reads the device list again.</summary>
+    void Refresh();
+    /// <summary>The device list changed (for example after a rescan). May be raised on any thread.</summary>
+    event EventHandler? DevicesChanged;
 }

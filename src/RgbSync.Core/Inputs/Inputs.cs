@@ -46,6 +46,12 @@ public enum MetricKind
     GpuTemperature,
     GpuLoad,
     CpuLoad,
+    CpuTemperature,
+}
+
+public static class MetricKinds
+{
+    public static bool IsTemperature(this MetricKind k) => k is MetricKind.GpuTemperature or MetricKind.CpuTemperature;
 }
 
 public interface IMetricSource

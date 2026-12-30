@@ -21,6 +21,7 @@ public static class Diagnostics
         sb.AppendLine($"Brightness {e.Brightness:0.00} × factor {e.BrightnessFactor:0.00}, {e.Fps} fps, transition {s.TransitionSeconds * 1000:0} ms");
         sb.AppendLine($"Paused {e.Paused}, focus {app.FocusMode}, idle {app.Idle}, night {s.NightEnabled} ({s.NightStart}-{s.NightEnd}), off when locked {s.OffWhenLocked}");
         sb.AppendLine();
+        AppendSensors(sb, app);
         sb.AppendLine("Devices:");
         foreach (var d in e.Devices)
         {
@@ -35,5 +36,19 @@ public static class Diagnostics
         sb.AppendLine("Recent log:");
         foreach (var line in Log.Recent(40)) sb.AppendLine("  " + line);
         return sb.ToString();
+    }
+
+    private static void AppendSensors(StringBuilder sb, App app)
+    {
+        var frame = app.SensorFrame;
+        sb.AppendLine($"Sensor helper: {app.Sensors}{(frame is null ? "" : $", version {frame.HelperVersion}, PawnIO {(frame.DriverInstalled ? "installed" : "missing")}, board {frame.Board}")}");
+        if (frame?.Error is { } error) sb.AppendLine("  problem: " + error);
+        var names = app.Monitor.Locked(() => app.Settings.Health.FanNames.ToDictionary(n => n.Key, n => n.Value));
+        // Drives are left out: their names are nobody else's business and don't help here.
+        foreach (var s in frame?.Sensors.Where(s => s.Group is Core.Monitoring.HardwareGroup.Board or Core.Monitoring.HardwareGroup.Cpu or Core.Monitoring.HardwareGroup.Gpu
+                                                    && s.Unit is Core.Monitoring.SensorUnit.Temperature or Core.Monitoring.SensorUnit.Fan or Core.Monitoring.SensorUnit.Percent or Core.Monitoring.SensorUnit.Power)
+                     .Where(s => s.Group != Core.Monitoring.HardwareGroup.Storage) ?? Enumerable.Empty<Core.Monitoring.SensorValue>())
+            sb.AppendLine($"  {s.Group} {s.Unit} {s.Name}{(names.TryGetValue(s.Name, out var n) ? $" ({n})" : "")}: {s.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}");
+        sb.AppendLine();
     }
 }

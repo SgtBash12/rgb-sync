@@ -20,10 +20,14 @@ public partial class MainWindow
             NavStart.Visibility = Visibility.Visible;
             NavStart.IsChecked = true;
         }
-        UpdateGuide();
+        UpdateGuide(checkWindows: true);
+        Activated += (_, _) => UpdateGuide(checkWindows: true);
     }
 
-    private void UpdateGuide()
+    private bool _openRgbTask, _autostart;
+
+    /// <param name="checkWindows">Also look at the Windows task and shortcut, which starts a program and is slow.</param>
+    private void UpdateGuide(bool checkWindows = false)
     {
         if (NavStart.Visibility != Visibility.Visible) return;
         bool connected = _app.Engine.IsConnected;
@@ -31,8 +35,13 @@ public partial class MainWindow
             ? $"Connected. OpenRGB sees {_app.Engine.Devices.Count} devices."
             : "RgbSync controls the lights through OpenRGB. Start it here, or pick OpenRGB.exe if RgbSync can't find it.";
         Tick(Step1Title, connected);
-        Tick(Step2Title, Startup.OpenRgbTaskExists);
-        Tick(Step3Title, Startup.IsEnabled && Startup.StartMenuShortcutExists);
+        if (checkWindows)
+        {
+            _openRgbTask = Startup.OpenRgbTaskExists;
+            _autostart = Startup.IsEnabled && Startup.StartMenuShortcutExists;
+        }
+        Tick(Step2Title, _openRgbTask);
+        Tick(Step3Title, _autostart);
         bool fans = _app.Engine.ReadLayout(l => l.Devices.SelectMany(d => d.Groups).Any(g => g.Shape == Core.Model.GroupShape.Ring));
         Tick(Step4Title, fans);
     }
@@ -57,7 +66,7 @@ public partial class MainWindow
             Log.Error("Autostart or shortcut setup failed", ex);
             MessageBox.Show(this, ex.Message, "RgbSync");
         }
-        UpdateGuide();
+        UpdateGuide(checkWindows: true);
     }
 
     private void SetupFans_Click(object sender, RoutedEventArgs e)
@@ -71,7 +80,7 @@ public partial class MainWindow
     private void SetupDone_Click(object sender, RoutedEventArgs e)
     {
         _app.SetupFinished();
-        NavEffects.IsChecked = true;
+        NavOverview.IsChecked = true;
         NavStart.Visibility = Visibility.Collapsed;
     }
 
@@ -133,7 +142,7 @@ public partial class MainWindow
                 "RgbSync", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         try
         {
-            _app.SaveSettings();
+            _app.SaveNow();
             var folder = _app.Store.ListBackups().First(b => System.IO.Path.GetFileName(b) == name);
             _app.Store.Backup(App.Version + " before restore", keep: int.MaxValue);
             _app.RestoreBackup(folder);

@@ -18,11 +18,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
       - name: Test
         run: dotnet test tests/RgbSync.Tests -c Release
+      # The helper with administrator rights goes inside RgbSync.exe, which installs it when the user asks for it.
+      - name: Publish the sensor helper
+        run: dotnet publish src/RgbSync.Sensors -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o publish-sensors
+      # Everything next to the exe would be missing on the user's PC, and unpacking to Temp would be unsafe for a program with administrator rights.
+      - name: Check that the helper is one file
+        run: test -z "$(ls publish-sensors | grep -v -e '^RgbSync.Sensors.exe$' -e '\.pdb$')"
       - name: Publish (single exe, no .NET install needed)
-        run: dotnet publish src/RgbSync.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
+        run: dotnet publish src/RgbSync.App -c Release -r win-x64 --self-contained true -p:HelperExe="$PWD/publish-sensors/RgbSync.Sensors.exe" -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
       - uses: actions/upload-artifact@v4
         with:
           name: RgbSync-win-x64

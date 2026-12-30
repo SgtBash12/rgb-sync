@@ -48,6 +48,9 @@ public partial class MainWindow
         };
 
         _loading = true;
+        OverlayBox.IsChecked = _app.Settings.OverlayEnabled;
+        OverlayCornerBox.ItemsSource = new[] { "Top right", "Top left", "Bottom right", "Bottom left" };
+        OverlayCornerBox.SelectedIndex = (int)_app.Settings.OverlayCorner;
         BrightnessSlider.Value = _app.Engine.Brightness;
         BrightnessText.Text = $"{_app.Engine.Brightness * 100:0}%";
         AutostartBox.IsChecked = Startup.IsEnabled;
@@ -73,6 +76,48 @@ public partial class MainWindow
         HotkeyStatusText.Text = _app.HotkeyStatus;
         ShowFallback();
         _loading = false;
+    }
+
+    // ---------- readings ----------
+
+    private void Overlay_Changed(object sender, RoutedEventArgs e) => _app.SetOverlay(OverlayBox.IsChecked == true);
+
+    private void OverlayCorner_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || OverlayCornerBox.SelectedIndex < 0) return;
+        _app.Settings.OverlayCorner = (OverlayCorner)OverlayCornerBox.SelectedIndex;
+        _app.SaveSettings();
+        _app.ApplyOverlay();
+    }
+
+    private void UpdateSensorText()
+    {
+        OverlayBox.IsChecked = _app.Settings.OverlayEnabled;
+        RemoveSensorsButton.IsEnabled = SensorSetup.Installed;
+        SensorStateText.Text = _app.Sensors switch
+        {
+            App.SensorState.Running => $"The sensor helper is running on {_app.SensorFrame?.Board}.",
+            App.SensorState.NoDriver => "The sensor helper is running, but the PawnIO driver is missing. Overview has a button for it.",
+            App.SensorState.Outdated => "The sensor helper is from another version. Overview has a button to update it.",
+            App.SensorState.Starting => "The sensor helper is installed and starting.",
+            _ => "The sensor helper isn't installed. Overview has a button for it.",
+        };
+    }
+
+    private void OpenHistory_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo(_app.Monitor.History.Folder) { UseShellExecute = true });
+
+    private async void RemoveSensors_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, "Remove the sensor helper? CPU temperature, fan speeds and drive health stop. Your history stays. The PawnIO driver stays too, because OpenRGB uses it.",
+                "RgbSync", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        try { await SensorSetup.RemoveAsync(); }
+        catch (Exception ex)
+        {
+            Log.Error("Removing the sensor helper", ex);
+            MessageBox.Show(this, ex.Message, "RgbSync");
+        }
+        UpdateSensorText();
     }
 
     // ---------- automation ----------
