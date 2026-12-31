@@ -62,7 +62,7 @@ public partial class MainWindow
         NightStartBox.Text = _app.Settings.NightStart;
         NightEndBox.Text = _app.Settings.NightEnd;
         NightLevelSlider.Value = _app.Settings.NightBrightness;
-        LockBox.IsChecked = _app.Settings.OffWhenLocked;
+        LockBox.IsChecked = !_app.Settings.OffWhenLocked;
         IdleBox.IsChecked = _app.Settings.IdleEnabled;
         IdleMinutesSlider.Value = _app.Settings.IdleMinutes;
         IdleLevelSlider.Value = _app.Settings.IdleBrightness;
@@ -126,7 +126,7 @@ public partial class MainWindow
     {
         if (_loading) return;
         _app.Settings.NightEnabled = NightBox.IsChecked == true;
-        _app.Settings.OffWhenLocked = LockBox.IsChecked == true;
+        _app.Settings.OffWhenLocked = LockBox.IsChecked != true;
         if (TimeOnly.TryParse(NightStartBox.Text, CultureInfo.InvariantCulture, out var start))
             _app.Settings.NightStart = start.ToString("HH:mm", CultureInfo.InvariantCulture);
         if (TimeOnly.TryParse(NightEndBox.Text, CultureInfo.InvariantCulture, out var end))
