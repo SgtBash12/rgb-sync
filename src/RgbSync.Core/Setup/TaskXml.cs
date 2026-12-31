@@ -7,7 +7,7 @@ public static class TaskXml
 {
     /// <summary>The sensor helper. No trigger: it only runs when Control Center asks.</summary>
     public static string Sensors(string exe, string userSid) => Build(exe, $"--user {userSid}", userSid, atSignIn: false,
-        "Reads temperatures, fan speeds and drive health for Control Center. Started by Control Center, and stops when Control Center closes.");
+        "Reads temperatures, fan speeds and drive health for Control Center, and sets the fan speeds when fan control is on. Started by Control Center, and stops when Control Center closes.");
 
     /// <summary>OpenRGB with its server on, minimised, shortly after sign-in.</summary>
     public static string OpenRgb(string exe, string userSid) => Build(exe, "--server --startminimized", userSid, atSignIn: true,

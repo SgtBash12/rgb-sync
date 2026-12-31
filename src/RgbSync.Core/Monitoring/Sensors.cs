@@ -10,14 +10,14 @@ public enum SensorUnit { Temperature, Fan, Percent, Load, Power, Data, Level, Fa
 /// <summary>One raw sensor as the helper reads it. Names are the ones the sensor library uses.</summary>
 public sealed record SensorValue(string Id, HardwareGroup Group, string Hardware, SensorUnit Unit, string Name, double Value);
 
-/// <summary>What the helper sends once a second, one JSON object per line. The helper only sends; it takes no commands.</summary>
+/// <summary>What the helper sends once a second, one JSON object per line. Fan speeds go the other way, see <see cref="Fans.FanCommand"/>.</summary>
 public sealed record SensorFrame
 {
     /// <summary>Raised when the format changes, so an old helper is recognised and updated.</summary>
     public const int CurrentProtocol = 1;
     public const string PipeName = "RgbSync.Sensors";
     /// <summary>Version of the helper this build comes with. Raise it when the helper changes, so the app offers the update.</summary>
-    public const string BundledHelper = "1";
+    public const string BundledHelper = "2";
 
     public int Protocol { get; init; } = CurrentProtocol;
     public string HelperVersion { get; init; } = "";
@@ -26,6 +26,8 @@ public sealed record SensorFrame
     public bool DriverInstalled { get; init; }
     public string Board { get; init; } = "";
     public string? Error { get; init; }
+    /// <summary>What happens with the fans. Null from helpers before version 2.</summary>
+    public Fans.FanStatus? Fans { get; init; }
     public IReadOnlyList<SensorValue> Sensors { get; init; } = Array.Empty<SensorValue>();
 
     private static readonly JsonSerializerOptions Json = new()
@@ -43,6 +45,7 @@ public sealed record SensorFrame
             var f = JsonSerializer.Deserialize<SensorFrame>(line, Json);
             // JSON can hold null where the types say there is none.
             return f?.Sensors is null || f.HelperVersion is null || f.Board is null
+                || f.Fans is { } fans && (fans.Controlled is null || fans.Held is null)
                 || f.Sensors.Any(s => s is null || s.Id is null || s.Hardware is null || s.Name is null) ? null : f;
         }
         catch (JsonException) { return null; }

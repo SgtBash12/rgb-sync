@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The sensor helper. It runs with administrator rights, so it stays small: it reads sensors and sends them to
-       RgbSync over a local pipe. It takes no commands and changes nothing on the PC. -->
+       Control Center over a local pipe. The only command it takes is a speed per fan header, checked by FanGuard. -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -10,7 +10,7 @@
     <AssemblyName>RgbSync.Sensors</AssemblyName>
     <RootNamespace>RgbSync.Sensors</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>2.0.0</Version>
+    <Version>2.1.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <!-- Pinned test version: 0.9.6 doesn't know the names of this board's sensors and has a bug in giving fans back to

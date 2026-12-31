@@ -28,9 +28,21 @@ public static class SensorSetup
     public static bool Available => typeof(SensorSetup).Assembly.GetManifestResourceNames().Contains("RgbSync.Sensors.exe");
 
     /// <summary>Asks for administrator rights and installs or updates the helper. False when the prompt was refused.</summary>
-    public static Task<bool> InstallAsync() => Elevated.RunAsync(InstallArg, WindowsIdentity.GetCurrent().User!.Value);
+    public static Task<bool> InstallAsync() => WithFansReleased(() => Elevated.RunAsync(InstallArg, WindowsIdentity.GetCurrent().User!.Value));
 
-    public static Task<bool> RemoveAsync() => Elevated.RunAsync(RemoveArg);
+    public static Task<bool> RemoveAsync() => WithFansReleased(() => Elevated.RunAsync(RemoveArg));
+
+    /// <summary>The setup ends the running helper, so it has to give the fans back to the BIOS before that.</summary>
+    private static async Task<bool> WithFansReleased(Func<Task<bool>> work)
+    {
+        App.Current.HoldFans(true);
+        try
+        {
+            await Task.Delay(1500);
+            return await work();
+        }
+        finally { App.Current.HoldFans(false); }
+    }
 
     /// <summary>Starts the helper through its task, without a prompt.</summary>
     public static void RunTask()
@@ -44,7 +56,9 @@ public static class SensorSetup
     {
         StopHelper();
         Elevated.Tool("schtasks.exe", "/Delete", "/F", "/TN", TaskName);
-        if (Installed) File.Delete(HelperPath);
+        if (!Installed) return;
+        File.Delete(HelperPath);
+        File.Delete(Path.Combine(Elevated.Folder, "fans-in-use.txt"));
     }
 
     public static void Install(string[] args)

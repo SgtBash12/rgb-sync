@@ -317,7 +317,7 @@ public partial class App : Application
         Settings.Fps = Engine.Fps;
         Settings.FallbackColor = Engine.FallbackColor.ToHex();
         // The readings thread learns fans while it runs, so its lock is needed as well.
-        Monitor.Locked(() => Engine.ReadLayout(_ => { Store.SaveSettings(Settings); return 0; }));
+        Monitor.Locked(() => Fans.Locked(_ => Engine.ReadLayout(_ => { Store.SaveSettings(Settings); return 0; })));
         Store.SaveDrafts(_drafts);
     }
 

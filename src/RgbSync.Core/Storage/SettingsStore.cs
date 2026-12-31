@@ -87,6 +87,8 @@ public sealed class AppSettings
 
     /// <summary>Which health alerts are on, their limits, and the names of the fans.</summary>
     public Monitoring.HealthSettings Health { get; set; } = new();
+    /// <summary>Fan curves and what calibration measured.</summary>
+    public Fans.CoolingSettings Cooling { get; set; } = new();
     /// <summary>Remind once a month that the cooling check is due. It never starts by itself.</summary>
     public bool CoolingReminder { get; set; } = true;
     public DateTime LastCoolingReminderUtc { get; set; }
@@ -228,6 +230,7 @@ public sealed class SettingsStore
             s.Layout.Devices.RemoveAll(d => d.Groups.Any(g => g.Name is "Keyboard" or "Mouse"));
         }
         s.LayoutVersion = DefaultLayout.Version;
+        (s.Cooling ??= new()).Clean();
         if (!s.SmoothDefaultsApplied)
         {
             // Smooth and slow: lift the old short default, keep anything the person chose that is already softer.

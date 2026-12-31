@@ -7,15 +7,17 @@ Synced ARGB effects for my PC (Corsair FRAME 4000D build). Control Center places
 really flows from the front fans, over the RAM and GPU, to the rear.
 
 It uses [OpenRGB](https://openrgb.org) as the hardware layer and talks to it over the OpenRGB SDK.
-Control Center never writes to the hardware directly. Since 2.0 it also shows how the PC is doing: temperatures, fan
-speeds, history and drive health. It only reads them; the BIOS still controls the fans.
+Since 2.0 it also shows how the PC is doing: temperatures, fan speeds, history and drive health. Since 2.1 it can run
+the fans on your own curves. That is off until you turn it on; until then the BIOS runs the fans.
 
 ## What it does
 
 ### Monitoring
 
 - **Overview:** a picture of the PC with live temperatures and fan speeds at their places, and one line that says if everything is well.
-- **Cooling:** every fan header with its speed. Name each one, so alerts and graphs use your names.
+- **Cooling:** every fan header with its speed. Name each one, so alerts and graphs use your names. *Find* runs one fan at full speed so you can hear which it is.
+- **Fan curves:** each fan follows the CPU, the graphics card or the hotter of the two. Drag the points of the curve; changes apply at once and are kept with *Save*. A noisy range can be skipped.
+- **Calibration:** measures the lowest stable and the top speed of every fan, one to two minutes per fan. The CPU header never goes below 30%, because the pump can be on it.
 - **History:** temperature, fan speed and power for the last hour up to 30 days, with Blender renders shaded. Export as CSV.
 - **Alerts:** a Windows-style message when the pump or a fan stops, something overheats, or a drive wears out or fills up. Limits are under Health.
 - **Drive health:** life left, temperature and free space of each SSD.
@@ -73,13 +75,17 @@ speeds, history and drive health. It only reads them; the BIOS still controls th
   softer look, or set it to 0 for instant changes.
 - **OpenRGB stays local:** the setup button adds a Windows Firewall rule that blocks OpenRGB's SDK port from the
   network. Control Center connects over 127.0.0.1 only.
-- **No hardware writes beyond colours:** Control Center never saves to the RAM's or board's own memory.
+- **No permanent writes:** Control Center never saves to the RAM's or board's own memory.
 - **Privacy:** nothing leaves your home network. *Find bridge* on the Hue page is the one exception: it asks Philips' website
   for the address of your bridge. Screen capture is never saved. Readings are kept for 30 days in `%APPDATA%\RgbSync`.
 - **Sensor helper:** CPU, fan and drive readings need administrator rights, so a small separate program does only that. It is
-  installed to `C:\Program Files\RgbSync` after one administrator prompt, started by a scheduled task, takes no
-  commands and never writes to a fan. It uses the signed [PawnIO](https://pawnio.eu) driver, not WinRing0. Control Center itself runs without
+  installed to `C:\Program Files\RgbSync` after one administrator prompt, started by a scheduled task, and takes one kind of
+  command: a speed per fan header. It uses the signed [PawnIO](https://pawnio.eu) driver, not WinRing0. Control Center itself runs without
   administrator rights. Remove the helper again under Settings.
+- **Fan safety:** the helper has the last word. Pump and CPU headers never go below 30%. All fans run at full speed at 97 °C on the CPU or
+  90 °C on the graphics card. The BIOS gets the fans back when Control Center closes, hangs for five seconds, the PC sleeps, or the CPU
+  temperature is lost. If the helper itself is killed, the board can't return to BIOS control before a restart; the next helper then
+  holds a safe 70% until a curve or a restart takes over. Don't use the fan control of Gigabyte Control Center at the same time.
 - **Administrator rights:** both setup buttons start Control Center itself once with administrator rights. No scripts are used, and only an
   administrator can change the two scheduled tasks. Keep `ControlCenter.exe` and OpenRGB in `C:\Program Files`: anywhere else, a
   harmful program could replace them and get those rights at the next prompt or sign-in. `ControlCenter.exe` isn't signed.
@@ -123,7 +129,7 @@ The app targets Windows (.NET 10, WPF). The core library and tests run on any OS
 | --- | --- |
 | `src/RgbSync.Core` | Colours, effects, case map, OpenRGB backend, render engine, settings storage |
 | `src/RgbSync.App` | Windows tray app and editor (WPF) |
-| `src/RgbSync.Sensors` | Small helper with administrator rights that reads the sensors (it never writes) |
+| `src/RgbSync.Sensors` | Small helper with administrator rights that reads the sensors and sets fan speeds within fixed limits |
 | `tests/RgbSync.Tests` | Unit tests for the core |
 
 Settings and profiles are stored in `%APPDATA%\RgbSync`.

@@ -37,7 +37,7 @@ public sealed class SensorCard : Border
         (_title.Text, var text, var button) = state switch
         {
             App.SensorState.NotInstalled => ("Turn on all readings",
-                "CPU temperature, fan speeds and drive health need a small helper with administrator rights. It only reads. Windows asks once.",
+                "CPU temperature, fan speeds and drive health need a small helper with administrator rights. Windows asks once.",
                 SensorSetup.Available ? "Set it up" : null),
             App.SensorState.Outdated => ("The sensor helper needs an update", "This version of Control Center comes with a newer one. Windows asks once.", "Update it"),
             App.SensorState.NoDriver => ("One driver is missing",

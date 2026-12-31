@@ -46,6 +46,9 @@ public sealed class HealthMonitor(HealthSettings settings)
     private DateTime? _last;
     private DateTime _settledAt = DateTime.MinValue;
 
+    /// <summary>The header a calibration is stopping on purpose.</summary>
+    public Func<string?>? Testing { get; set; }
+
     /// <summary>Problems that are going on right now.</summary>
     public IReadOnlyCollection<HealthAlert> Active => _active.Values;
 
@@ -92,6 +95,7 @@ public sealed class HealthMonitor(HealthSettings settings)
             raised.Add(a);
         }
 
+        var testing = Testing?.Invoke();
         foreach (var f in r.Fans)
         {
             bool known = settings.KnownFans.Contains(f.Header);
@@ -105,7 +109,7 @@ public sealed class HealthMonitor(HealthSettings settings)
                 }
             }
             bool allowedToStop = f.Percent is { } p && p <= CommandedStopPercent;
-            bool stopped = known && f.Rpm < StoppedRpm && !allowedToStop && now >= _settledAt;
+            bool stopped = known && f.Rpm < StoppedRpm && !allowedToStop && f.Header != testing && now >= _settledAt;
             Rule("fan:" + f.Header, settings.FanAlerts, stopped, StoppedSeconds, AlertKind.FanStopped, () =>
             {
                 var others = r.Fans.Where(o => o.Header != f.Header && settings.KnownFans.Contains(o.Header)).ToList();

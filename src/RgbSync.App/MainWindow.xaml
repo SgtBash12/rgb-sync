@@ -665,7 +665,7 @@
                                 <TextBlock Text="Sensors and history" Style="{StaticResource Heading}"/>
                                 <TextBlock x:Name="SensorStateText" Style="{StaticResource Hint}"/>
                                 <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
-                                           Text="The helper starts and stops with Control Center and only reads. Readings are kept for 30 days on this PC and are never sent anywhere."/>
+                                           Text="The helper starts and stops with Control Center. It reads the sensors, and sets fan speeds only when fan control is on. Readings are kept for 30 days on this PC and are never sent anywhere."/>
                                 <WrapPanel Margin="0,8,0,0">
                                     <Button Content="Open the history folder" Click="OpenHistory_Click" Margin="0,0,6,6"/>
                                     <Button x:Name="RemoveSensorsButton" Content="Remove the helper…" Click="RemoveSensors_Click" Margin="0,0,6,6"/>

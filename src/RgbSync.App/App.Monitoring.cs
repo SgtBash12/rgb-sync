@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows.Threading;
+using RgbSync.Core.Fans;
 using RgbSync.Core.Model;
 using RgbSync.Core.Monitoring;
 
@@ -22,6 +23,11 @@ public partial class App
     private string? _lastSensorError;
 
     public MonitorHub Monitor { get; private set; } = null!;
+    public FanController Fans { get; private set; } = null!;
+    private readonly FanClient _fanClient = new();
+    /// <summary>The PC sleeps or the helper is being replaced: the BIOS has the fans.</summary>
+    private volatile bool _fansOnHold;
+    private string? _lastFanProblem;
 
     /// <summary>The newest frame from the helper, or null when it isn't running.</summary>
     public SensorFrame? SensorFrame => _sensors?.Latest;
@@ -38,6 +44,9 @@ public partial class App
         Monitor = new MonitorHub(Store.Folder, Settings.Health);
         Monitor.Alert += a => Dispatcher.BeginInvoke(() => OnHealthAlert(a));
         Monitor.CheckEnded += c => Dispatcher.BeginInvoke(() => OnCheckEnded(c));
+        Fans = new FanController(Settings.Cooling);
+        Monitor.Health.Testing = () => Fans.Testing;
+        Fans.CalibrationEnded += c => Dispatcher.BeginInvoke(() => OnCalibrationEnded(c));
         Monitor.Health.FansLearned += () => Dispatcher.BeginInvoke(SaveSettings);
         try
         {
@@ -74,7 +83,10 @@ public partial class App
                 var frame = _sensors?.Latest;
                 var now = _metrics.Read(helperRuns: frame != null);
                 var r = frame is null ? now : Readings.From(frame).FillFrom(now) with { TimeUtc = now.TimeUtc };
-                if (r.CpuTemp is null && r.CpuLoad is null && r.GpuTemp is null && r.Fans.Count == 0) Monitor.NoReading(now.TimeUtc);
+                bool nothing = r.CpuTemp is null && r.CpuLoad is null && r.GpuTemp is null && r.Fans.Count == 0;
+                // The fans come first: a full disk must not stop them.
+                DriveFans(frame, r);
+                if (nothing) Monitor.NoReading(now.TimeUtc);
                 else Monitor.Add(r);
                 lastProblem = null;
             }
@@ -85,6 +97,44 @@ public partial class App
                 lastProblem = ex.Message;
             }
         }
+    }
+
+    /// <summary>
+    /// Once a second: works out the fan speeds and sends them to the helper. When this stops for any reason, the helper
+    /// gives the fans back to the BIOS after five seconds.
+    /// </summary>
+    private void DriveFans(SensorFrame? frame, Readings r)
+    {
+        var known = Monitor.Locked(() => Settings.Health.KnownFans.ToArray());
+        bool ready = frame?.Fans != null && !_fansOnHold;
+        // The cooling check compares with earlier months, so the BIOS runs the fans during it as it always did.
+        var command = Fans.Next(DateTime.UtcNow, ready ? r : null, frame?.Fans, known, hold: Monitor.Check is { Running: true });
+        if (command is null || !ready) _fanClient.Release();
+        else _fanClient.Send(command);
+        if (_fansOnHold) _fanClient.Release();
+    }
+
+    /// <summary>Gives the fans to the BIOS right now, before the PC sleeps or the helper is replaced, or takes them again.</summary>
+    public void HoldFans(bool hold)
+    {
+        _fansOnHold = hold;
+        if (hold) _fanClient.Release();
+    }
+
+    public void SetFanControl(bool on)
+    {
+        Fans.Locked(s => s.FanControl = on);
+        if (!on) _fanClient.Release();
+        Log.Info(on ? "Fan control on" : "Fan control off, the BIOS runs the fans");
+        SaveSettings();
+    }
+
+    private void OnCalibrationEnded(CalibrationRun run)
+    {
+        Log.Info("Fan calibration: " + (run.Problem ?? "done") + string.Concat(run.Results.Select(r =>
+            $"; {r.Key} top {r.Value.TopRpm:0} rpm, lowest {r.Value.LowestStable:0}%{(r.Value.Stopped ? "" : " (didn't stop)")}{(r.Value.Responds ? "" : ", doesn't follow")}")));
+        SaveSettings();
+        _window?.RefreshPage();
     }
 
     private int _monitorTicks;
@@ -98,6 +148,10 @@ public partial class App
         var error = SensorFrame?.Error;
         if (error != null && error != _lastSensorError) Log.Warn("Sensor helper: " + error);
         _lastSensorError = error;
+        var fans = SensorFrame?.Fans;
+        var problem = fans?.Problem ?? (fans is { Held.Count: > 0 } ? "The BIOS gets these headers back after a restart: " + string.Join(", ", fans.Held) : null);
+        if (problem != null && problem != _lastFanProblem) Log.Warn("Fans: " + problem);
+        _lastFanProblem = problem;
 
         // Blender closed in the middle of a render: there is no "done" to wait for.
         if (Monitor.Locked(() => Monitor.Renders.Running) != null && !ProcessRuns("blender")) Monitor.Locked(() => { Monitor.Renders.Abandon(); return 0; });
@@ -116,12 +170,15 @@ public partial class App
 
     private void MonitorSleeping(bool asleep)
     {
+        HoldFans(asleep);
         try { Monitor.Locked(() => { if (asleep) Monitor.Crashes.Sleeping(); else Monitor.Crashes.Awake(); return 0; }); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("Crash log", ex); }
     }
 
     private void StopMonitoring()
     {
+        // Closing the connection gives the fans back to the BIOS.
+        _fanClient.Dispose();
         _monitorTimer?.Stop();
         _stopReadings.Set();
         _readings?.Join(2000);
