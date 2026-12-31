@@ -5,8 +5,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using RgbSync.App.Controls;
+using RgbSync.Core.Effects;
 using RgbSync.Core.Monitoring;
 
 namespace RgbSync.App.Pages;
@@ -14,7 +16,7 @@ namespace RgbSync.App.Pages;
 /// <summary>The PC at a glance: the picture with its readings, the lighting bar and what is going on right now.</summary>
 public sealed class OverviewPage : Grid
 {
-    // The picture is one still image. Places are in its own pixels.
+    // Two still images with the same camera, one for a rainbow and one for everything else. Places are in their own pixels.
     private const double PicW = 1800, PicH = 1515, PcCenter = 975, PcWidth = 1300;
 
     /// <summary>Names a fan header can have to show up in the picture, and where.</summary>
@@ -33,7 +35,9 @@ public sealed class OverviewPage : Grid
 
     private readonly App _app = App.Current;
     private readonly Canvas _picture = new() { ClipToBounds = true };
-    private readonly Image _image;
+    private readonly Grid _image;
+    private readonly Image _rainbow = Picture();
+    private bool _rainbowShown;
     private readonly Chip _cpu, _gpu;
     private readonly List<Chip> _fanChips = new();
     private readonly ContentControl _statusMark = new() { Focusable = false };
@@ -60,16 +64,18 @@ public sealed class OverviewPage : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
 
         // ---------- picture ----------
-        _image = new Image
+        var normal = Picture();
+        normal.Source = Load("pc.jpg");
+        _rainbow.Opacity = 0;
+        _image = new Grid
         {
-            Source = new BitmapImage(new Uri("pack://application:,,,/Assets/pc.jpg")), Stretch = Stretch.Fill,
+            Children = { normal, _rainbow },
             OpacityMask = new LinearGradientBrush(new GradientStopCollection
             {
                 new(Colors.Transparent, 0), new(Colors.Black, 0.1), new(Colors.Black, 0.92), new(Colors.Transparent, 1),
             }, new Point(0, 0.5), new Point(1, 0.5)),
         };
-        System.Windows.Automation.AutomationProperties.SetName(_image, "Picture of your PC");
-        RenderOptions.SetBitmapScalingMode(_image, BitmapScalingMode.HighQuality);
+        System.Windows.Automation.AutomationProperties.SetName(normal, "Picture of your PC");
         _picture.Children.Add(_image);
         _cpu = AddChip("CPU", new Point(740, 672), 20); // below the pump, so the pump stays visible
         _gpu = AddChip("Graphics card", new Point(1092, 1024), 20);
@@ -120,6 +126,27 @@ public sealed class OverviewPage : Grid
         side.Children.Add(new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = now, Padding = new Thickness(0, 0, 8, 0) });
         Children.Add(side.At(column: 1));
         Refresh();
+    }
+
+    private static Image Picture()
+    {
+        var image = new Image { Stretch = Stretch.Fill };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+        return image;
+    }
+
+    private static BitmapImage Load(string file) => new(new Uri("pack://application:,,,/Assets/" + file));
+
+    /// <summary>The picture follows the lighting: a rainbow effect shows the rainbow picture, focus mode is white.</summary>
+    private void ShowPicture()
+    {
+        bool rainbow = _app.CurrentEffect.Type == EffectType.Rainbow && !_app.FocusMode;
+        if (rainbow == _rainbowShown) return;
+        _rainbowShown = rainbow;
+        _rainbow.Source ??= Load("pc-rainbow.jpg");
+        double to = rainbow ? 1 : 0;
+        // No fade when the page is only just opening.
+        _rainbow.BeginAnimation(OpacityProperty, new DoubleAnimation(to, TimeSpan.FromSeconds(IsLoaded ? 0.8 : 0)));
     }
 
     private static Border Glass(UIElement content) => new()
@@ -182,6 +209,7 @@ public sealed class OverviewPage : Grid
         _setup.Refresh();
         ShowStatus(hub, r);
         ShowLighting();
+        ShowPicture();
 
         Set(_cpu, r?.CpuTemp is { } c ? $"{c:0} °C" : null);
         Set(_gpu, r?.GpuTemp is { } g ? $"{g:0} °C" : null);
