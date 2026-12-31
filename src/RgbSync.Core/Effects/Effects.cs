@@ -141,13 +141,13 @@ public sealed class RainbowFansEffect(double speed, double pulse) : IEffect
 /// </summary>
 public sealed class ChristmasEffect(double speed, double twinkle) : IEffect
 {
-    private static readonly Rgb Red = new(230, 0, 0), Green = new(0, 170, 20), Warm = new(255, 150, 60);
+    private static readonly Rgb Red = new(255, 0, 0), Green = new(0, 185, 30), Warm = new(255, 165, 80);
     // Red and green get the long stretches and warm white the short ones between them.
     private static readonly Rgb[] Wreath = { Red, Red, Red, Warm, Green, Green, Green, Warm };
 
     public Rgb Evaluate(in LedPoint p, double t)
     {
-        var color = Palette.Sample(Wreath, p.IsRing ? p.Angle - t * speed : p.Device * 0.5 + p.X - t * speed * 0.5);
+        var color = Palette.Sample(Wreath, p.IsRing ? p.Angle - t * speed : p.Device * 0.5 + p.X - 0.5 - t * speed * 0.5);
         // Each light has its own rhythm: mostly dark, then a soft glint of about a second.
         double own = Noise.At(p.Device, p.Led), rhythm = Math.Sin(2 * Math.PI * (t / (5 + 5 * own) + own * 7));
         double glint = Math.Clamp(twinkle, 0, 1) * Math.Pow(Math.Max(0, rhythm), 12);
@@ -162,9 +162,9 @@ public sealed class ChristmasEffect(double speed, double twinkle) : IEffect
 public sealed class FireworksEffect(double speed) : IEffect
 {
     private const double Rise = 1.8, Burst = 4, Ground = 1.12;
-    private static readonly Rgb Night = new(0, 2, 14), Rocket = new(255, 140, 40);
+    private static readonly Rgb Night = new(1, 5, 40), Rocket = new(255, 140, 40);
     private static readonly Rgb[] Shells =
-        { new(255, 150, 20), new(255, 20, 20), new(30, 230, 60), new(40, 90, 255), new(230, 30, 200), new(255, 220, 180), new(0, 210, 230) };
+        { new(255, 142, 29), new(255, 20, 20), new(30, 230, 60), new(40, 90, 255), new(255, 25, 153), new(255, 220, 180), new(0, 210, 230) };
 
     public Rgb Evaluate(in LedPoint p, double t)
     {
