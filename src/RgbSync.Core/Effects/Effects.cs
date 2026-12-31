@@ -32,6 +32,7 @@ public static class EffectFactory
             EffectType.Spin => new SpinEffect(colors, s.Speed, s.TailLength, s.Direction, s.Scale),
             EffectType.RainbowFans => new RainbowFansEffect(s.Speed, s.Pulse),
             EffectType.Christmas => new ChristmasEffect(s.Speed, s.Pulse),
+            EffectType.Gold => new GoldEffect(s.Speed, s.Pulse),
             EffectType.Fireworks => new FireworksEffect(s.Speed),
             EffectType.Keyframes => new KeyframeEffect(s.Keyframes, s.Direction, s.Scale, s.LoopBlend),
             EffectType.Screen => new ScreenEffect(inputs.Screen, s.ScreenMode, s.Smoothing, s.Saturation),
@@ -152,6 +153,23 @@ public sealed class ChristmasEffect(double speed, double twinkle) : IEffect
         double own = Noise.At(p.Device, p.Led), rhythm = Math.Sin(2 * Math.PI * (t / (5 + 5 * own) + own * 7));
         double glint = Math.Clamp(twinkle, 0, 1) * Math.Pow(Math.Max(0, rhythm), 12);
         return Rgb.Lerp(color.Scale(1 - 0.35 * Math.Clamp(twinkle, 0, 1)), Warm, glint);
+    }
+}
+
+/// <summary>Molten gold: deep amber and bright gold flow slowly across the whole case, and single lights glint. No blue, so it never looks pale.</summary>
+public sealed class GoldEffect(double speed, double glints) : IEffect
+{
+    private static readonly Rgb Deep = new(175, 70, 0), Gold = new(255, 145, 0), Bright = new(255, 185, 0), Shine = new(255, 200, 25);
+
+    public Rgb Evaluate(in LedPoint p, double t)
+    {
+        // Two slow waves in different directions, so the pattern doesn't visibly repeat.
+        double one = Math.Sin(2 * Math.PI * (0.7 * p.X + 0.5 * p.Y - t * speed)), two = Math.Sin(2 * Math.PI * (0.6 * p.X - 0.9 * p.Y + t * speed * 0.62) + 1);
+        double level = 0.5 + 0.3 * one + 0.2 * two;
+        var color = level < 0.6 ? Rgb.Lerp(Deep, Gold, level / 0.6) : Rgb.Lerp(Gold, Bright, (level - 0.6) / 0.4);
+        // Each light has its own rhythm, like Christmas.
+        double own = Noise.At(p.Device, p.Led), rhythm = Math.Sin(2 * Math.PI * (t / (6 + 6 * own) + own * 7));
+        return Rgb.Lerp(color, Shine, Math.Clamp(glints, 0, 1) * Math.Pow(Math.Max(0, rhythm), 12));
     }
 }
 

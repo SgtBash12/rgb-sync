@@ -41,6 +41,7 @@ public partial class MainWindow
         new(EffectType.RainbowFans, "Rainbow fans", Grad("#EF4444", "#FACC15", "#22C55E", "#06B6D4", "#6366F1", "#EF4444"), "A small rainbow turns around the hub of every fan and the pump, and pulses slowly. The other parts drift through the same colours."),
         new(EffectType.Christmas, "Christmas", Grad("#DC2626", "#FDBA74", "#15803D", "#FDBA74", "#DC2626"), "Red, warm white and green turn slowly around every fan, and single lights twinkle."),
         new(EffectType.Fireworks, "Fireworks", Grad("#020617", "#FF0000", "#020617", "#00FF14", "#020617", "#8C00FF", "#020617", "#FF0082"), "Rockets rise from the bottom of the case and open into soft bursts of bold colour."),
+        new(EffectType.Gold, "Gold", Grad("#AF4600", "#FF9100", "#FFB900", "#FF9100", "#AF4600"), "Rich gold flows slowly across the whole case, and single lights glint."),
         new(EffectType.Breathing, "Breathing", Grad("#111827", "#8B5CF6", "#111827"), "Everything fades in and out together, a new colour each breath."),
         new(EffectType.ColorCycle, "Colour cycle", Grad("#F97316", "#EC4899", "#8B5CF6"), "The whole case fades through your colours in sync."),
         new(EffectType.Spin, "Spinning fans", Grad("#111827", "#F8FAFC", "#38BDF8", "#111827"), "A comet spins around every fan and the pump, on top of a slow colour wave."),
@@ -342,16 +343,17 @@ public partial class MainWindow
     {
         var t = s.Type;
         TypeHelp.Text = Tiles.FirstOrDefault(x => x.Type == t)?.Help ?? "";
-        ColorsPanel.Visibility = Show(t is not (EffectType.Rainbow or EffectType.RainbowFans or EffectType.Christmas or EffectType.Fireworks or EffectType.Keyframes or EffectType.Screen));
+        ColorsPanel.Visibility = Show(t is not (EffectType.Rainbow or EffectType.RainbowFans or EffectType.Christmas or EffectType.Fireworks or EffectType.Gold or EffectType.Keyframes or EffectType.Screen));
         ScreenPanel.Visibility = Show(t == EffectType.Screen);
         MonitorPanel.Visibility = Show(t == EffectType.Monitor);
-        SpeedSlider.Visibility = Show(t is EffectType.RainbowFans or EffectType.Christmas or EffectType.Fireworks or EffectType.Wave or EffectType.Rainbow or EffectType.Breathing or EffectType.ColorCycle or EffectType.Spin);
+        SpeedSlider.Visibility = Show(t is EffectType.RainbowFans or EffectType.Christmas or EffectType.Fireworks or EffectType.Gold or EffectType.Wave or EffectType.Rainbow or EffectType.Breathing or EffectType.ColorCycle or EffectType.Spin);
         ScaleSlider.Visibility = Show(t is EffectType.Gradient or EffectType.Wave or EffectType.Rainbow or EffectType.Spin or EffectType.Keyframes);
         DirectionSlider.Visibility = Show(t is EffectType.Gradient or EffectType.Wave or EffectType.Rainbow or EffectType.Spin or EffectType.Keyframes);
         TailSlider.Visibility = Show(t == EffectType.Spin);
-        PulseSlider.Visibility = Show(t is EffectType.RainbowFans or EffectType.Christmas);
+        PulseSlider.Visibility = Show(t is EffectType.RainbowFans or EffectType.Christmas or EffectType.Gold);
         (PulseSlider.Label, PulseSlider.Help) = t == EffectType.Christmas
             ? ("Twinkle", "How strongly single lights glint in warm white. 0% keeps them steady.")
+            : t == EffectType.Gold ? ("Glints", "How strongly single lights glint. 0% keeps them calm.")
             : ("Pulse", "How far the light dims in each pulse, once per turn. 0% keeps it steady.");
         KeyframePanel.Visibility = Show(t == EffectType.Keyframes);
 

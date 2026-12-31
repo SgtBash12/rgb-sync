@@ -20,6 +20,8 @@ public enum EffectType
     Christmas,
     /// <summary>Rockets rise from the bottom and open into coloured bursts over a night sky.</summary>
     Fireworks,
+    /// <summary>Rich gold that flows slowly across the case, with soft glints.</summary>
+    Gold,
 }
 
 /// <summary>Groups of parts that can each have their own effect.</summary>
@@ -62,7 +64,7 @@ public sealed class EffectSettings
     public double Direction { get; set; } = 180;
     /// <summary>Spin: length of the lit tail as a fraction of the ring.</summary>
     public double TailLength { get; set; } = 0.5;
-    /// <summary>RainbowFans: how far the light dims in each pulse. Christmas: how strongly the lights twinkle. 0 = steady.</summary>
+    /// <summary>RainbowFans: how far the light dims in each pulse. Christmas and Gold: how strongly the lights twinkle. 0 = steady.</summary>
     public double Pulse { get; set; } = 0.5;
     /// <summary>Keyframes for the Keyframes effect; looped. The last frame blends back into the first over <see cref="LoopBlend"/> seconds.</summary>
     public List<Keyframe> Keyframes { get; set; } = new();

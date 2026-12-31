@@ -242,6 +242,24 @@ public class EffectTests
     }
 
     [Fact]
+    public void GoldStaysRichAndMovesSlowly()
+    {
+        var e = EffectFactory.Create(BuiltInProfiles.All["Gold"]);
+        var leds = DefaultLayout.Slots.SelectMany((s, i) => LayoutBuilder.Expand(0, DefaultLayout.RingFromSlot(s, i * 12, 12))).ToList();
+        int low = 255, high = 0;
+        foreach (var p in leds)
+            for (int f = 0; f < 1800; f++)
+            {
+                var c = e.Evaluate(p, f / 30.0);
+                Assert.True(c.B <= 25 && c.G > c.R * 0.3 && c.G < c.R * 0.8, $"{c} isn't gold");
+                low = Math.Min(low, c.R); high = Math.Max(high, c.R);
+                var next = e.Evaluate(p, (f + 1) / 30.0);
+                Assert.True(Math.Abs(c.R - next.R) <= 10 && Math.Abs(c.G - next.G) <= 10);
+            }
+        Assert.True(low < 200 && high == 255);
+    }
+
+    [Fact]
     public void FireworksBloomAndFadeWithoutFlashing()
     {
         var e = EffectFactory.Create(BuiltInProfiles.All["Fireworks"]);

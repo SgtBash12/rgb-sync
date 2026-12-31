@@ -468,6 +468,7 @@ public static class BuiltInProfiles
         ["Rainbow sweep"] = new() { Type = EffectType.Rainbow, Speed = 0.15, Scale = 1, Direction = 180 },
         ["Rainbow fans"] = new() { Type = EffectType.RainbowFans, Speed = 0.12, Pulse = 0.5 },
         ["Christmas"] = new() { Type = EffectType.Christmas, Speed = 0.05, Pulse = 0.6 },
+        ["Gold"] = new() { Type = EffectType.Gold, Speed = 0.06, Pulse = 0.6 },
         ["Fireworks"] = new() { Type = EffectType.Fireworks, Speed = 0.45 },
         ["Arctic white"] = new() { Type = EffectType.Static, Colors = new() { "#FFFFFF" } },
         ["Ice breathing"] = new() { Type = EffectType.Breathing, Colors = new() { "#0A3DFF", "#1E90FF", "#66CCFF", "#BDE8FF", "#FFFFFF" }, Speed = 0.15 },
