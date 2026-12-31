@@ -16,7 +16,7 @@ public static class Diagnostics
         sb.AppendLine($"Control Center {typeof(App).Assembly.GetName().Version?.ToString(3)} diagnostics, {DateTime.Now:yyyy-MM-dd HH:mm}");
         sb.AppendLine($"Windows {Environment.OSVersion.Version}, .NET {Environment.Version}");
         sb.AppendLine($"OpenRGB: {(e.IsConnected ? "connected" : "not connected")} ({s.OpenRgbHost}:{s.OpenRgbPort}), status \"{e.Status}\"");
-        sb.AppendLine($"OpenRGB.exe set: {(System.IO.File.Exists(s.OpenRgbPath) ? "yes" : "no")}, running: {(Startup.OpenRgbRunning ? "yes" : "no")}, sign-in task: {(Startup.OpenRgbTaskExists ? "yes" : "no")}");
+        sb.AppendLine($"OpenRGB.exe set: {(System.IO.File.Exists(s.OpenRgbPath) ? "yes, version " + System.Diagnostics.FileVersionInfo.GetVersionInfo(s.OpenRgbPath).FileVersion : "no")}, running: {(Startup.OpenRgbRunning ? "yes" : "no")}, sign-in task: {(Startup.OpenRgbTaskExists ? "yes" : "no")}");
         sb.AppendLine($"Other light software: {LightConflicts.Describe()}");
         sb.AppendLine($"Profile: {s.ActiveProfile}{(app.AutoProfile != null ? $" (automatic: {app.AutoProfile})" : "")}, effect {app.CurrentEffect.Type}");
         sb.AppendLine($"Brightness {e.Brightness:0.00} × factor {e.BrightnessFactor:0.00}, {e.Fps} fps, transition {s.TransitionSeconds * 1000:0} ms");

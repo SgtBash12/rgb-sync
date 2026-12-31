@@ -56,7 +56,7 @@ public sealed class OpenRgbBackend(string host = "127.0.0.1", int port = 6742) :
     public void Refresh()
     {
         var client = _client ?? throw new InvalidOperationException("Not connected to OpenRGB.");
-        _raw = client.GetAllControllerData();
+        lock (_ask) _raw = client.GetAllControllerData();
         _devices = _raw.Select(Map).ToList();
     }
 
@@ -70,20 +70,44 @@ public sealed class OpenRgbBackend(string host = "127.0.0.1", int port = 6742) :
 
     public IReadOnlyList<RgbDevice> GetDevices() => _devices;
 
-    public void PrepareDirect(int device)
+    /// <summary>OpenRGB only carries out the newest mode, so the first one needs time to reach the board.</summary>
+    internal int ModeSettleMs { get; init; } = 700;
+    private readonly object _ask = new();
+
+    public void PrepareDirect(int device, bool afresh)
     {
         var client = _client ?? throw new InvalidOperationException("Not connected to OpenRGB.");
         var dev = _raw[device];
+        if (afresh && dev.Type == DeviceType.Motherboard && ResetToDirect(client, dev)) return;
         var direct = dev.Modes.FirstOrDefault(m => string.Equals(m.Name, "Direct", StringComparison.OrdinalIgnoreCase));
         if (direct is not null)
         {
             if (dev.ActiveModeIndex != direct.Index)
-                client.UpdateMode(device, direct.Index);
+                lock (_ask) client.UpdateMode(device, direct.Index);
         }
         else
         {
             client.SetCustomMode(device);
         }
+    }
+
+    /// <summary>
+    /// A board's ARGB headers show either live colours or an effect the board plays by itself. OpenRGB turns that effect
+    /// off once and remembers it. When the board forgets it, for example after sleep, both take turns and the fans flicker.
+    /// Going through another mode makes OpenRGB turn it off again. Colours sent in between are kept and shown after it.
+    /// </summary>
+    private bool ResetToDirect(OpenRgbClient client, Device dev)
+    {
+        var direct = dev.Modes.FirstOrDefault(m => m.Name.Equals("Direct", StringComparison.OrdinalIgnoreCase));
+        var plain = dev.Modes.FirstOrDefault(m => m.Name.Equals("Static", StringComparison.OrdinalIgnoreCase));
+        if (direct is null || plain is null) return false;
+        lock (_ask) client.UpdateMode(dev.Index, plain.Index, colors: plain.Colors.Length > 0 ? new OrgbColor[plain.Colors.Length] : null);
+        _ = Task.Delay(ModeSettleMs).ContinueWith(_ =>
+        {
+            try { lock (_ask) if (ReferenceEquals(client, _client)) client.UpdateMode(dev.Index, direct.Index); }
+            catch { /* the connection ended; it starts over with the next one */ }
+        }, TaskScheduler.Default);
+        return true;
     }
 
     public void SetLeds(int device, ReadOnlySpan<Rgb> colors)

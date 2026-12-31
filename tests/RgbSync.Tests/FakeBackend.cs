@@ -14,7 +14,8 @@ internal sealed class FakeBackend : IRgbBackend
     public void Connect() { if (Dead) throw new IOException("refused"); IsConnected = true; }
     public void Disconnect() => IsConnected = false;
     public IReadOnlyList<RgbDevice> GetDevices() => Devices;
-    public void PrepareDirect(int device) => Prepared.Add(device);
+    public int Afresh { get; private set; }
+    public void PrepareDirect(int device, bool afresh) { Prepared.Add(device); if (afresh) Afresh++; }
     public Dictionary<int, int> SendsPerDevice { get; } = new();
     public void SetLeds(int device, ReadOnlySpan<Rgb> colors)
     {

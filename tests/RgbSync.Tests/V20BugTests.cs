@@ -56,6 +56,41 @@ public class V20BugTests
         Assert.Equal(1, backend.Refreshes);
     }
 
+    [Fact]
+    public async Task TheBoardIsSetUpAfreshAfterConnectingSleepAndPauseOnly()
+    {
+        var backend = FakeBackend.ChristiansPc();
+        using var engine = new RgbEngine(backend, new LayoutConfig(), new EffectSettings { Type = EffectType.Rainbow });
+        engine.Start();
+        Assert.True(await Eventually(() => backend.SendCount > 5));
+        int devices = backend.Afresh, prepared = backend.Prepared.Count;
+        Assert.Equal(prepared, devices);
+        engine.ResizeZone(3, 1, 36); // the fan finder does this at every step
+        Assert.True(await Eventually(() => backend.Prepared.Count > prepared));
+        Assert.Equal(devices, backend.Afresh);
+        engine.Blank();
+        engine.Unblank();
+        Assert.True(await Eventually(() => backend.Afresh == 2 * devices));
+        engine.Paused = true;
+        engine.Paused = false;
+        Assert.True(await Eventually(() => backend.Afresh == 3 * devices));
+        engine.Stop(false);
+    }
+
+    [Fact]
+    public async Task TheBoardGetsAtMostThirtyPicturesASecond()
+    {
+        var backend = FakeBackend.ChristiansPc();
+        using var engine = new RgbEngine(backend, new LayoutConfig(), new EffectSettings { Type = EffectType.Rainbow, Speed = 1 }) { Fps = 60 };
+        engine.Start();
+        Assert.True(await Eventually(() => backend.SendCount > 5));
+        int Board() { lock (backend.SendsPerDevice) return backend.SendsPerDevice.GetValueOrDefault(3); }
+        int before = Board();
+        await Task.Delay(1000);
+        Assert.InRange(Board() - before, 8, 33);
+        engine.Stop(false);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("\0\0\0\0\0\0")]

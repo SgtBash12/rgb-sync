@@ -11,7 +11,8 @@ public interface IRgbBackend : IDisposable
     void Disconnect();
     IReadOnlyList<RgbDevice> GetDevices();
     /// <summary>Puts the device in a mode that accepts per-LED colours ("Direct" where available).</summary>
-    void PrepareDirect(int device);
+    /// <param name="afresh">The hardware may have lost its state, so set it up again even if it looks right.</param>
+    void PrepareDirect(int device, bool afresh);
     void SetLeds(int device, ReadOnlySpan<Rgb> colors);
     void ResizeZone(int device, int zone, int ledCount);
     /// <summary>Asks the other side for a small reply without waiting for it. Throws when an earlier check found the connection gone.</summary>
