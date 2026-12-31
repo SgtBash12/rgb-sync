@@ -244,7 +244,9 @@ public class EffectTests
     [Fact]
     public void GoldStaysRichAndMovesSlowly()
     {
-        var e = EffectFactory.Create(BuiltInProfiles.All["Gold"]);
+        var steady = BuiltInProfiles.All["Gold"].Clone();
+        steady.Pulse = 0;
+        var e = EffectFactory.Create(steady);
         var leds = DefaultLayout.Slots.SelectMany((s, i) => LayoutBuilder.Expand(0, DefaultLayout.RingFromSlot(s, i * 12, 12))).ToList();
         int low = 255, high = 0;
         foreach (var p in leds)
@@ -257,6 +259,17 @@ public class EffectTests
                 Assert.True(Math.Abs(c.R - next.R) <= 10 && Math.Abs(c.G - next.G) <= 10);
             }
         Assert.True(low < 200 && high == 255);
+
+        // With the pulse, every light dims by the same share at the same time, and softly.
+        var breathing = EffectFactory.Create(BuiltInProfiles.All["Gold"]);
+        for (int f = 0; f < 600; f++)
+        {
+            var share = leds.Select(p => (double)breathing.Evaluate(p, f / 30.0).R / e.Evaluate(p, f / 30.0).R).ToList();
+            Assert.InRange(share.Max() - share.Min(), 0, 0.02);
+            Assert.InRange(share[0], 0.48, 1);
+            Assert.True(Math.Abs(breathing.Evaluate(leds[0], f / 30.0).R - breathing.Evaluate(leds[0], (f + 1) / 30.0).R) <= 10);
+        }
+        Assert.True(breathing.Evaluate(leds[0], 1 / 0.06 / 4).R < 0.55 * e.Evaluate(leds[0], 1 / 0.06 / 4).R);
     }
 
     [Fact]

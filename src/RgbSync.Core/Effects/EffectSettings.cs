@@ -64,8 +64,10 @@ public sealed class EffectSettings
     public double Direction { get; set; } = 180;
     /// <summary>Spin: length of the lit tail as a fraction of the ring.</summary>
     public double TailLength { get; set; } = 0.5;
-    /// <summary>RainbowFans: how far the light dims in each pulse. Christmas and Gold: how strongly the lights twinkle. 0 = steady.</summary>
+    /// <summary>RainbowFans and Gold: how far the light dims in each pulse. Christmas: how strongly the lights twinkle. 0 = steady.</summary>
     public double Pulse { get; set; } = 0.5;
+    /// <summary>Gold: how strongly single lights glint. 0 = not at all.</summary>
+    public double Glints { get; set; } = 0.6;
     /// <summary>Keyframes for the Keyframes effect; looped. The last frame blends back into the first over <see cref="LoopBlend"/> seconds.</summary>
     public List<Keyframe> Keyframes { get; set; } = new();
     public double LoopBlend { get; set; } = 1.0;
@@ -106,6 +108,7 @@ public sealed class EffectSettings
         Direction = Direction,
         TailLength = TailLength,
         Pulse = Pulse,
+        Glints = Glints,
         LoopBlend = LoopBlend,
         ScreenMode = ScreenMode,
         Smoothing = Smoothing,

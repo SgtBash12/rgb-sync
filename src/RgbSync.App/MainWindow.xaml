@@ -217,6 +217,8 @@
                                            DisplayScale="100" Format="0" Unit="% of the ring" Help="How long the spinning comet's tail is."/>
                             <c:ValueSlider x:Name="PulseSlider" Label="Pulse" Minimum="0" Maximum="0.95" SmallChange="0.01" LargeChange="0.1" Default="0.5"
                                            DisplayScale="100" Format="0" Unit="%" Help="How far the light dims in each pulse, once per turn. 0% keeps it steady."/>
+                            <c:ValueSlider x:Name="GlintsSlider" Label="Glints" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" Default="0.6"
+                                           DisplayScale="100" Format="0" Unit="%" Help="How strongly single lights glint in bright gold. 0% turns the glints off."/>
 
                             <StackPanel x:Name="KeyframePanel">
                                 <TextBlock Text="Pattern keyframes" Style="{StaticResource Heading}"/>

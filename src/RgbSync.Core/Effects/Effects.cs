@@ -32,7 +32,7 @@ public static class EffectFactory
             EffectType.Spin => new SpinEffect(colors, s.Speed, s.TailLength, s.Direction, s.Scale),
             EffectType.RainbowFans => new RainbowFansEffect(s.Speed, s.Pulse),
             EffectType.Christmas => new ChristmasEffect(s.Speed, s.Pulse),
-            EffectType.Gold => new GoldEffect(s.Speed, s.Pulse),
+            EffectType.Gold => new GoldEffect(s.Speed, s.Pulse, s.Glints),
             EffectType.Fireworks => new FireworksEffect(s.Speed),
             EffectType.Keyframes => new KeyframeEffect(s.Keyframes, s.Direction, s.Scale, s.LoopBlend),
             EffectType.Screen => new ScreenEffect(inputs.Screen, s.ScreenMode, s.Smoothing, s.Saturation),
@@ -156,8 +156,8 @@ public sealed class ChristmasEffect(double speed, double twinkle) : IEffect
     }
 }
 
-/// <summary>Molten gold: deep amber and bright gold flow slowly across the whole case, and single lights glint. No blue, so it never looks pale.</summary>
-public sealed class GoldEffect(double speed, double glints) : IEffect
+/// <summary>Molten gold: deep amber and bright gold flow slowly across the whole case, all of it breathes together, and single lights glint. No blue, so it never looks pale.</summary>
+public sealed class GoldEffect(double speed, double pulse, double glints) : IEffect
 {
     private static readonly Rgb Deep = new(175, 70, 0), Gold = new(255, 145, 0), Bright = new(255, 185, 0), Shine = new(255, 200, 25);
 
@@ -169,7 +169,10 @@ public sealed class GoldEffect(double speed, double glints) : IEffect
         var color = level < 0.6 ? Rgb.Lerp(Deep, Gold, level / 0.6) : Rgb.Lerp(Gold, Bright, (level - 0.6) / 0.4);
         // Each light has its own rhythm, like Christmas.
         double own = Noise.At(p.Device, p.Led), rhythm = Math.Sin(2 * Math.PI * (t / (6 + 6 * own) + own * 7));
-        return Rgb.Lerp(color, Shine, Math.Clamp(glints, 0, 1) * Math.Pow(Math.Max(0, rhythm), 12));
+        color = Rgb.Lerp(color, Shine, Math.Clamp(glints, 0, 1) * Math.Pow(Math.Max(0, rhythm), 12));
+        // Two breaths per wave, squared like Breathing, so it looks even to the eye.
+        double light = 0.5 + 0.5 * Math.Cos(t * speed * 4 * Math.PI);
+        return color.Scale(1 - Math.Clamp(pulse, 0, 0.95) * (1 - light * light));
     }
 }
 

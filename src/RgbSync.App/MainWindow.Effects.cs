@@ -41,7 +41,7 @@ public partial class MainWindow
         new(EffectType.RainbowFans, "Rainbow fans", Grad("#EF4444", "#FACC15", "#22C55E", "#06B6D4", "#6366F1", "#EF4444"), "A small rainbow turns around the hub of every fan and the pump, and pulses slowly. The other parts drift through the same colours."),
         new(EffectType.Christmas, "Christmas", Grad("#DC2626", "#FDBA74", "#15803D", "#FDBA74", "#DC2626"), "Red, warm white and green turn slowly around every fan, and single lights twinkle."),
         new(EffectType.Fireworks, "Fireworks", Grad("#020617", "#FF0000", "#020617", "#00FF14", "#020617", "#8C00FF", "#020617", "#FF0082"), "Rockets rise from the bottom of the case and open into soft bursts of bold colour."),
-        new(EffectType.Gold, "Gold", Grad("#AF4600", "#FF9100", "#FFB900", "#FF9100", "#AF4600"), "Rich gold flows slowly across the whole case, and single lights glint."),
+        new(EffectType.Gold, "Gold", Grad("#AF4600", "#FF9100", "#FFB900", "#FF9100", "#AF4600"), "Rich gold flows slowly across the whole case and breathes softly, and single lights glint."),
         new(EffectType.Breathing, "Breathing", Grad("#111827", "#8B5CF6", "#111827"), "Everything fades in and out together, a new colour each breath."),
         new(EffectType.ColorCycle, "Colour cycle", Grad("#F97316", "#EC4899", "#8B5CF6"), "The whole case fades through your colours in sync."),
         new(EffectType.Spin, "Spinning fans", Grad("#111827", "#F8FAFC", "#38BDF8", "#111827"), "A comet spins around every fan and the pump, on top of a slow colour wave."),
@@ -70,7 +70,7 @@ public partial class MainWindow
 
     private IEnumerable<ValueSlider> EffectSliders => new[]
     {
-        SpeedSlider, ScaleSlider, DirectionSlider, TailSlider, PulseSlider, LoopSlider, SmoothingSlider, SaturationSlider, MetricMinSlider, MetricMaxSlider,
+        SpeedSlider, ScaleSlider, DirectionSlider, TailSlider, PulseSlider, GlintsSlider, LoopSlider, SmoothingSlider, SaturationSlider, MetricMinSlider, MetricMaxSlider,
     };
 
     private void InitEffects()
@@ -274,6 +274,7 @@ public partial class MainWindow
         DirectionSlider.Value = s.Direction;
         TailSlider.Value = s.TailLength;
         PulseSlider.Value = s.Pulse;
+        GlintsSlider.Value = s.Glints;
         LoopSlider.Value = s.LoopBlend;
         ScreenModeBox.SelectedItem = s.ScreenMode;
         SmoothingSlider.Value = s.Smoothing;
@@ -299,6 +300,7 @@ public partial class MainWindow
         Direction = Math.Round(DirectionSlider.Value),
         TailLength = Math.Round(TailSlider.Value, 3),
         Pulse = Math.Round(PulseSlider.Value, 3),
+        Glints = Math.Round(GlintsSlider.Value, 3),
         LoopBlend = Math.Round(LoopSlider.Value, 2),
         ScreenMode = ScreenModeBox.SelectedItem is ScreenMode sm ? sm : ScreenMode.Map,
         Smoothing = Math.Round(SmoothingSlider.Value, 2),
@@ -351,9 +353,10 @@ public partial class MainWindow
         DirectionSlider.Visibility = Show(t is EffectType.Gradient or EffectType.Wave or EffectType.Rainbow or EffectType.Spin or EffectType.Keyframes);
         TailSlider.Visibility = Show(t == EffectType.Spin);
         PulseSlider.Visibility = Show(t is EffectType.RainbowFans or EffectType.Christmas or EffectType.Gold);
+        GlintsSlider.Visibility = Show(t == EffectType.Gold);
         (PulseSlider.Label, PulseSlider.Help) = t == EffectType.Christmas
             ? ("Twinkle", "How strongly single lights glint in warm white. 0% keeps them steady.")
-            : t == EffectType.Gold ? ("Glints", "How strongly single lights glint. 0% keeps them calm.")
+            : t == EffectType.Gold ? ("Pulse", "How far all the gold dims together in each soft breath. 0% keeps it steady.")
             : ("Pulse", "How far the light dims in each pulse, once per turn. 0% keeps it steady.");
         KeyframePanel.Visibility = Show(t == EffectType.Keyframes);
 
