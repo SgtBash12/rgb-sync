@@ -254,7 +254,8 @@ public partial class App
     {
         if (signal != "render-started")
         {
-            Monitor.Locked(() => Monitor.Renders.Finished(cancelled: signal == "render-failed", DateTime.UtcNow));
+            try { Monitor.Locked(() => Monitor.Renders.Finished(cancelled: signal == "render-failed", DateTime.UtcNow)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("Saving the render", ex); } // the lights still say it's done
             _window?.RefreshPage();
             return;
         }

@@ -17,7 +17,7 @@ public sealed record SensorFrame
     public const int CurrentProtocol = 1;
     public const string PipeName = "RgbSync.Sensors";
     /// <summary>Version of the helper this build comes with. Raise it when the helper changes, so the app offers the update.</summary>
-    public const string BundledHelper = "2";
+    public const string BundledHelper = "3";
 
     public int Protocol { get; init; } = CurrentProtocol;
     public string HelperVersion { get; init; } = "";

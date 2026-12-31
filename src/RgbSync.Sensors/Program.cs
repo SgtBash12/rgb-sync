@@ -173,7 +173,6 @@ internal sealed class Chip : IFanChip
     public double? Percent(string header) => _controls[header].Value;
     public void Set(string header, double percent) { lock (_controls) _controls[header].Control.SetSoftware((float)percent); }
     public void Release(string header) { lock (_controls) _controls[header].Control.SetDefault(); }
-    public void ReleaseAll() { foreach (var h in Headers) Release(h); }
 
     public void Reread()
     {
@@ -216,7 +215,7 @@ internal sealed class Reader : IDisposable
             // A drive that doesn't answer can block a reading. The fans must not stay at an old speed for that long.
             _watchdog = new Timer(_ =>
             {
-                if (_guardActive && Environment.TickCount64 - Interlocked.Read(ref _lastRead) > StuckAfter) _chip.ReleaseAll();
+                if (_guardActive && Environment.TickCount64 - Interlocked.Read(ref _lastRead) > StuckAfter) _guard.LetGoWhileStuck();
             }, null, 5000, 5000);
         }
         catch (Exception ex) { _openError = ex.Message; }

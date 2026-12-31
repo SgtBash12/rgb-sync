@@ -29,6 +29,9 @@ public sealed class FanController(CoolingSettings settings)
         lock (_lock) { if (draft is null) _drafts.Remove(header); else _drafts[header] = draft.Clone(); }
     }
 
+    /// <summary>The curves that are in use but not saved, so an editor that opens later can show them.</summary>
+    public Dictionary<string, FanSettings> Drafts() { lock (_lock) return _drafts.ToDictionary(d => d.Key, d => d.Value.Clone()); }
+
     /// <summary>Runs one fan at this speed for a few seconds, to hear which one it is or whether it hums.</summary>
     public void Try(string header, double percent, DateTime now) { lock (_lock) _try = (header, percent, now + FindTime); }
 
