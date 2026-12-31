@@ -151,11 +151,11 @@ public partial class MainWindow
         if (name is null) return;
         if (!SettingsStore.IsValidProfileName(name))
         {
-            MessageBox.Show(this, "Letters, numbers, spaces, - and _ work for a profile name.", "RgbSync");
+            MessageBox.Show(this, "Letters, numbers, spaces, - and _ work for a profile name.", "Control Center");
             return;
         }
         if (_app.Store.ListProfiles().Contains(name) &&
-            MessageBox.Show(this, $"Replace the existing profile \"{name}\"?", "RgbSync", MessageBoxButton.OKCancel) != MessageBoxResult.OK)
+            MessageBox.Show(this, $"Replace the existing profile \"{name}\"?", "Control Center", MessageBoxButton.OKCancel) != MessageBoxResult.OK)
             return;
         SaveCurrentProfile(name);
     }
@@ -178,22 +178,22 @@ public partial class MainWindow
         var name = _app.Settings.ActiveProfile;
         if (_app.Store.ListProfiles().Count <= 1)
         {
-            MessageBox.Show(this, "You need at least one profile.", "RgbSync");
+            MessageBox.Show(this, "You need at least one profile.", "Control Center");
             return;
         }
-        if (MessageBox.Show(this, $"Delete the profile \"{name}\"? This can't be undone.", "RgbSync",
+        if (MessageBox.Show(this, $"Delete the profile \"{name}\"? This can't be undone.", "Control Center",
                 MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
         _app.Store.DeleteProfile(name);
         _app.SetDraft(name, null);
         _app.LoadProfile(_app.Store.ListProfiles().First());
     }
 
-    private const string ProfileFilter = "RgbSync profile|*.rgbprofile.json;*.json";
+    private const string ProfileFilter = "Control Center profile|*.rgbprofile.json;*.json";
 
     private void ExportProfile_Click(object sender, RoutedEventArgs e)
     {
         if (IsDirty && MessageBox.Show(this, "The file gets the saved version of this profile, without your unsaved changes. Continue?",
-                "RgbSync", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
+                "Control Center", MessageBoxButton.OKCancel) != MessageBoxResult.OK) return;
         var name = _app.Settings.ActiveProfile;
         var dlg = new Microsoft.Win32.SaveFileDialog { FileName = name + ".rgbprofile.json", Filter = ProfileFilter };
         if (dlg.ShowDialog(this) != true) return;
@@ -214,7 +214,7 @@ public partial class MainWindow
                 if (_app.Store.ProfileExists(name))
                 {
                     var r = MessageBox.Show(this, $"A profile called \"{name}\" already exists. Replace it?\n\nNo keeps both and names the new one \"{name} (imported)\".",
-                        "RgbSync", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+                        "Control Center", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
                     if (r == MessageBoxResult.Cancel) continue;
                     if (r == MessageBoxResult.No) name += " (imported)";
                 }
@@ -231,7 +231,7 @@ public partial class MainWindow
         LoadProfileList();
         if (imported.Contains(_app.Settings.ActiveProfile)) _app.LoadProfile(_app.Settings.ActiveProfile);
         if (failed.Count > 0)
-            MessageBox.Show(this, "These files aren't RgbSync profiles and were skipped:\n" + string.Join("\n", failed), "RgbSync");
+            MessageBox.Show(this, "These files aren't Control Center profiles and were skipped:\n" + string.Join("\n", failed), "Control Center");
         if (imported.Count == 1 && !IsDirty) _app.LoadProfile(imported[0]);
     }
 

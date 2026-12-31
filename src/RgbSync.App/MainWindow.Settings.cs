@@ -110,12 +110,12 @@ public partial class MainWindow
     private async void RemoveSensors_Click(object sender, RoutedEventArgs e)
     {
         if (MessageBox.Show(this, "Remove the sensor helper? CPU temperature, fan speeds and drive health stop. Your history stays. The PawnIO driver stays too, because OpenRGB uses it.",
-                "RgbSync", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+                "Control Center", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         try { await SensorSetup.RemoveAsync(); }
         catch (Exception ex)
         {
             Log.Error("Removing the sensor helper", ex);
-            MessageBox.Show(this, ex.Message, "RgbSync");
+            MessageBox.Show(this, ex.Message, "Control Center");
         }
         UpdateSensorText();
     }
@@ -270,17 +270,17 @@ public partial class MainWindow
             if (System.IO.File.Exists(exe) && Startup.AnyoneCanChange(exe) && MessageBox.Show(this,
                     $"OpenRGB is in {System.IO.Path.GetDirectoryName(exe)}, where any program can change it without asking. It will run with administrator rights, so a harmful program could use it to get those rights too.\n\n"
                     + "Safer: choose Cancel, move the OpenRGB folder to C:\\Program Files, pick OpenRGB.exe there with Browse, and try again.\n\nContinue with it where it is now?",
-                    "RgbSync", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+                    "Control Center", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
             bool ok = await Startup.SetUpOpenRgbAsync(exe, _app.Settings.OpenRgbPort);
             MessageBox.Show(this, ok
-                    ? $"Done. Windows will start OpenRGB at sign-in (task \"{Startup.OpenRgbTaskName}\"), and the firewall rule \"{Startup.FirewallRuleName}\" keeps other devices on the network away from OpenRGB."
+                    ? "Done. Windows will start OpenRGB at sign-in, and a firewall rule keeps other devices on the network away from OpenRGB."
                     : "The administrator prompt was cancelled, so nothing was changed.",
-                "RgbSync");
+                "Control Center");
         }
         catch (Exception ex)
         {
             Log.Error("OpenRGB setup", ex);
-            MessageBox.Show(this, ex.Message, "RgbSync");
+            MessageBox.Show(this, ex.Message, "Control Center");
         }
         UpdateGuide(checkWindows: true);
     }

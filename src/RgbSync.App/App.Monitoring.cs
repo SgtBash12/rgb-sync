@@ -56,7 +56,7 @@ public partial class App
     {
         _sensors = new SensorClient(SensorSetup.RunTask);
         _sensors.Start();
-        _readings = new Thread(ReadLoop) { IsBackground = true, Name = "RgbSync readings" };
+        _readings = new Thread(ReadLoop) { IsBackground = true, Name = "Control Center readings" };
         _readings.Start();
         _monitorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _monitorTimer.Tick += (_, _) => MonitorTick();

@@ -6,7 +6,7 @@ namespace RgbSync.Core.Hue;
 public sealed record HueGroup(string Id, string Name, string Type, IReadOnlyList<string> LightIds);
 public sealed record HueLight(string Id, string Name, bool Reachable, bool HasColor);
 
-/// <summary>How a lamp was before RgbSync took it over, so it can be put back.</summary>
+/// <summary>How a lamp was before Control Center took it over, so it can be put back.</summary>
 public sealed record HueState(bool On, int Bri, string ColorMode, double[]? Xy, int? Ct);
 
 public sealed class HueLinkButtonException() : Exception("Press the round button on the Hue Bridge, then try again within 30 seconds.");
@@ -39,7 +39,7 @@ public sealed class HueClient(HttpClient http, string bridgeIp, string username 
     /// <summary>Pairs with the bridge. Throws <see cref="HueLinkButtonException"/> until its button has been pressed.</summary>
     public async Task<string> PairAsync(CancellationToken ct = default)
     {
-        var res = await http.PostAsJsonAsync(Base, new { devicetype = "rgbsync#pc" }, ct);
+        var res = await http.PostAsJsonAsync(Base, new { devicetype = "control_center#pc" }, ct);
         var arr = await res.Content.ReadFromJsonAsync<JsonArray>(cancellationToken: ct) ?? new JsonArray();
         var first = arr.FirstOrDefault();
         if (first?["success"]?["username"]?.GetValue<string>() is { } user)
@@ -128,7 +128,7 @@ public sealed class HueClient(HttpClient http, string bridgeIp, string username 
     {
         var node = await http.GetFromJsonAsync<JsonNode>($"{Base}/{Username}/{what}", ct);
         if (node is JsonArray arr && arr.FirstOrDefault()?["error"]?["description"]?.GetValue<string>() is { } err)
-            throw new InvalidOperationException("The bridge said: " + err + ". Pair RgbSync with the bridge again.");
+            throw new InvalidOperationException("The bridge said: " + err + ". Pair Control Center with the bridge again.");
         return node as JsonObject ?? new JsonObject();
     }
 }

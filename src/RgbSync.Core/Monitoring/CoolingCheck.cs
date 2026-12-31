@@ -137,7 +137,7 @@ public sealed class CpuLoadGenerator : IDisposable
         _run = true;
         for (int i = 0; i < (threads ?? Environment.ProcessorCount); i++)
         {
-            var t = new Thread(Work) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "RgbSync cooling check" };
+            var t = new Thread(Work) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Control Center cooling check" };
             _threads.Add(t);
             t.Start();
         }

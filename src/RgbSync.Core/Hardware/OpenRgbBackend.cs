@@ -20,7 +20,7 @@ public sealed class OpenRgbBackend(string host = "127.0.0.1", int port = 6742) :
     public void Connect()
     {
         Disconnect();
-        var client = new OpenRgbClient(host, port, "RgbSync", autoConnect: true, timeoutMs: 2000);
+        var client = new OpenRgbClient(host, port, "Control Center", autoConnect: true, timeoutMs: 2000);
         client.DeviceListUpdated += (_, _) => DevicesChanged?.Invoke(this, EventArgs.Empty);
         _client = client;
         Refresh();

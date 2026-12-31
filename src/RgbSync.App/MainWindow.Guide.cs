@@ -11,7 +11,7 @@ public partial class MainWindow
 {
     private void InitGuide()
     {
-        AboutText.Text = $"RgbSync {App.Version}";
+        AboutText.Text = $"Control Center {App.Version}";
         ShortcutButton.Content = Startup.StartMenuShortcutExists ? "Update Start menu shortcut" : "Add to Start menu";
         BackupBox.ItemsSource = _app.Store.ListBackups().Select(System.IO.Path.GetFileName).ToList();
         BackupBox.SelectedIndex = 0;
@@ -33,7 +33,7 @@ public partial class MainWindow
         bool connected = _app.Engine.IsConnected;
         Step1Text.Text = connected
             ? $"Connected. OpenRGB sees {_app.Engine.Devices.Count} devices."
-            : "RgbSync controls the lights through OpenRGB. Start it here, or pick OpenRGB.exe if RgbSync can't find it.";
+            : "Control Center controls the lights through OpenRGB. Start it here, or pick OpenRGB.exe if Control Center can't find it.";
         Tick(Step1Title, connected);
         if (checkWindows) _ = CheckWindows();
         Tick(Step2Title, _openRgbTask);
@@ -73,7 +73,7 @@ public partial class MainWindow
         catch (Exception ex)
         {
             Log.Error("Autostart or shortcut setup failed", ex);
-            MessageBox.Show(this, ex.Message, "RgbSync");
+            MessageBox.Show(this, ex.Message, "Control Center");
         }
         UpdateGuide(checkWindows: true);
     }
@@ -130,7 +130,7 @@ public partial class MainWindow
         {
             Startup.CreateStartMenuShortcut();
             ShortcutButton.Content = "Update Start menu shortcut";
-            AboutStatus.Text = "RgbSync is in the Start menu. Type RgbSync to find it.";
+            AboutStatus.Text = "Control Center is in the Start menu. Type Control Center to find it.";
         }
         catch (Exception ex)
         {
@@ -143,12 +143,12 @@ public partial class MainWindow
     {
         if (BackupBox.SelectedItem is not string name)
         {
-            MessageBox.Show(this, "There are no backups yet. One is made the first time a new version starts.", "RgbSync");
+            MessageBox.Show(this, "There are no backups yet. One is made the first time a new version starts.", "Control Center");
             return;
         }
         if (MessageBox.Show(this,
-                $"Replace your current settings and profiles with the backup \"{name}\"?\n\nRgbSync restarts afterwards. Your current settings are backed up first.",
-                "RgbSync", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+                $"Replace your current settings and profiles with the backup \"{name}\"?\n\nControl Center restarts afterwards. Your current settings are backed up first.",
+                "Control Center", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         try
         {
             _app.SaveNow();
@@ -159,7 +159,7 @@ public partial class MainWindow
         catch (Exception ex)
         {
             Log.Error("Restore failed", ex);
-            MessageBox.Show(this, "The backup couldn't be restored: " + ex.Message, "RgbSync");
+            MessageBox.Show(this, "The backup couldn't be restored: " + ex.Message, "Control Center");
         }
     }
 }

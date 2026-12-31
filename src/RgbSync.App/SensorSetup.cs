@@ -11,7 +11,7 @@ namespace RgbSync.App;
 
 /// <summary>
 /// Installs the sensor helper with one administrator prompt. The helper goes to Program Files, where only an
-/// administrator can change it, and a Windows task starts it on request with administrator rights. RgbSync itself keeps
+/// administrator can change it, and a Windows task starts it on request with administrator rights. Control Center itself keeps
 /// running without them.
 /// </summary>
 public static class SensorSetup

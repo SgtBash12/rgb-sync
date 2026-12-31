@@ -61,7 +61,7 @@ public sealed class AppSettings
     public bool AlertsEnabled { get; set; } = true;
     public bool HotkeysEnabled { get; set; } = true;
 
-    /// <summary>Start OpenRGB (through its sign-in task, no prompt) whenever RgbSync can't reach it.</summary>
+    /// <summary>Start OpenRGB (through its sign-in task, no prompt) whenever Control Center can't reach it.</summary>
     public bool AutoStartOpenRgb { get; set; } = true;
 
     /// <summary>Fan places on the case map. Null means the built-in places for this PC's case.</summary>
@@ -74,7 +74,7 @@ public sealed class AppSettings
     /// <summary>The first-start guide was finished or skipped.</summary>
     public bool SetupDone { get; set; }
 
-    /// <summary>RgbSync version that last saved these settings; a different version triggers a backup first.</summary>
+    /// <summary>Control Center version that last saved these settings; a different version triggers a backup first.</summary>
     public string LastVersion { get; set; } = "";
 
     /// <summary>Dim the lights after a while without keyboard or mouse input.</summary>
@@ -346,21 +346,21 @@ public sealed class SettingsStore
 
     /// <summary>
     /// Reads a profile file. The name comes from the file name (".rgbprofile" and ".json" removed).
-    /// Throws <see cref="InvalidDataException"/> when the file isn't an RgbSync profile.
+    /// Throws <see cref="InvalidDataException"/> when the file isn't a Control Center profile.
     /// </summary>
     public static (string Name, EffectSettings Effect) ReadProfileFile(string path)
     {
         EffectSettings? effect;
-        if (new FileInfo(path).Length > MaxProfileBytes) throw new InvalidDataException("This file is too big to be an RgbSync profile.");
+        if (new FileInfo(path).Length > MaxProfileBytes) throw new InvalidDataException("This file is too big to be a Control Center profile.");
         try
         {
             effect = JsonSerializer.Deserialize<EffectSettings>(File.ReadAllText(path), Json);
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException("This file isn't an RgbSync profile.", ex);
+            throw new InvalidDataException("This file isn't a Control Center profile.", ex);
         }
-        if (effect is null) throw new InvalidDataException("This file isn't an RgbSync profile.");
+        if (effect is null) throw new InvalidDataException("This file isn't a Control Center profile.");
         Clean(effect, inner: false);
         var name = Path.GetFileName(path);
         foreach (var ext in new[] { ".json", ".rgbprofile" })
@@ -377,7 +377,7 @@ public sealed class SettingsStore
     private static void Clean(EffectSettings e, bool inner)
     {
         if (!Enum.IsDefined(e.Type) || !Enum.IsDefined(e.ScreenMode) || !Enum.IsDefined(e.Metric))
-            throw new InvalidDataException("This file isn't an RgbSync profile.");
+            throw new InvalidDataException("This file isn't a Control Center profile.");
         static List<string> Good(List<string>? colors) => (colors ?? new()).Where(c => Model.Rgb.TryParse(c, out _)).Take(MaxColors).ToList();
         static double In(double v, double min, double max) => Math.Clamp(v, min, max);
         e.Colors = Good(e.Colors);

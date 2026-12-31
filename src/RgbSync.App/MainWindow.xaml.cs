@@ -27,7 +27,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        VersionText.Text = $"RgbSync {typeof(App).Assembly.GetName().Version?.ToString(3)}";
+        VersionText.Text = $"Control Center {typeof(App).Assembly.GetName().Version?.ToString(3)}";
         Ui.DarkTitleBar(this);
 
         InitParts();
@@ -69,7 +69,7 @@ public partial class MainWindow : Window
     {
         if (IsDirty && !_app.IsExiting)
         {
-            var r = MessageBox.Show(this, $"Save your changes to \"{_app.Settings.ActiveProfile}\"?", "RgbSync",
+            var r = MessageBox.Show(this, $"Save your changes to \"{_app.Settings.ActiveProfile}\"?", "Control Center",
                 MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (r == MessageBoxResult.Cancel) { e.Cancel = true; return; }
             if (r == MessageBoxResult.Yes) SaveCurrentProfile(_app.Settings.ActiveProfile);
@@ -82,7 +82,7 @@ public partial class MainWindow : Window
         CancelFinder();
         _timer.Stop();
         _app.Engine.Connected -= Engine_Connected;
-        // Closing the window keeps RgbSync running in the tray.
+        // Closing the window keeps Control Center running in the tray.
     }
 
     private void Engine_Connected(object? sender, IReadOnlyList<RgbDevice> devices) =>
@@ -256,11 +256,11 @@ public partial class MainWindow : Window
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            MessageBox.Show(this, "The administrator prompt was cancelled, so OpenRGB was not started.", "RgbSync");
+            MessageBox.Show(this, "The administrator prompt was cancelled, so OpenRGB was not started.", "Control Center");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "RgbSync");
+            MessageBox.Show(this, ex.Message, "Control Center");
         }
     }
 
@@ -288,7 +288,7 @@ public partial class MainWindow : Window
     private void Help_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { ToolTip: string text })
-            MessageBox.Show(this, text, "RgbSync help", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, text, "Control Center help", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private static Visibility Show(bool b) => b ? Visibility.Visible : Visibility.Collapsed;

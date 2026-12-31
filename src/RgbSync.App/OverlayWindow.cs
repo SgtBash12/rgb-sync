@@ -17,7 +17,7 @@ public sealed class OverlayWindow : Window
 
     public OverlayWindow()
     {
-        Title = "RgbSync readings";
+        Title = "Control Center readings";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = true;

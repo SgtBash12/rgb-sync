@@ -13,7 +13,7 @@ namespace RgbSync.Sensors;
 
 /// <summary>
 /// Started by the scheduled task "RgbSync sensors". Sends one line of readings a second to RgbSync and exits when
-/// RgbSync has been gone for a while.
+/// Control Center has been gone for a while.
 /// </summary>
 internal static class Program
 {
@@ -30,7 +30,7 @@ internal static class Program
         {
             NamedPipeServerStream created;
             try { created = CreatePipe(user); }
-            // The pipe's name is taken, by a helper that is still closing. RgbSync starts this one again.
+            // The pipe's name is taken, by a helper that is still closing. Control Center starts this one again.
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return 3; }
             await using var pipe = created;
             using (var timeout = new CancellationTokenSource(WaitForClient))
@@ -43,13 +43,13 @@ internal static class Program
                 using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
                 do
                 {
-                    if (reader.DriverChanged) return 0; // RgbSync starts it again, and then the driver is used
+                    if (reader.DriverChanged) return 0; // Control Center starts it again, and then the driver is used
                     var line = Encoding.UTF8.GetBytes(reader.Read().ToLine() + "\n");
                     await pipe.WriteAsync(line);
                     await pipe.FlushAsync();
                 } while (await timer.WaitForNextTickAsync());
             }
-            catch (IOException) { /* RgbSync closed; wait a little in case it restarts */ }
+            catch (IOException) { /* Control Center closed; wait a little in case it restarts */ }
         }
     }
 

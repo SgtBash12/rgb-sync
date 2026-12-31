@@ -27,7 +27,7 @@ public sealed class TrayPanel : Window
     public TrayPanel(App app)
     {
         _app = app;
-        Title = "RgbSync";
+        Title = "Control Center";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
@@ -44,11 +44,11 @@ public sealed class TrayPanel : Window
         var root = new StackPanel { Margin = new Thickness(14) };
 
         var header = new DockPanel();
-        var open = new Button { Content = "Open RgbSync", MinWidth = 0, Margin = new Thickness(0) };
+        var open = new Button { Content = "Open Control Center", MinWidth = 0, Margin = new Thickness(0) };
         open.Click += (_, _) => { Close(); _app.ShowWindow(); };
         DockPanel.SetDock(open, Dock.Right);
         header.Children.Add(open);
-        header.Children.Add(new TextBlock { Text = "RgbSync", FontWeight = FontWeights.SemiBold, FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
+        header.Children.Add(new TextBlock { Text = "Control Center", FontWeight = FontWeights.SemiBold, FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
         root.Children.Add(header);
 
         _status = new TextBlock { Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
@@ -149,7 +149,7 @@ public sealed class TrayPanel : Window
         {
             _favorites.Children.Add(new TextBlock
             {
-                Text = "Pin profiles with the ☆ next to the profile list in RgbSync, and they show up here.",
+                Text = "Pin profiles with the ☆ next to the profile list in Control Center, and they show up here.",
                 Foreground = (Brush)FindResource("Muted"),
                 TextWrapping = TextWrapping.Wrap,
                 Width = 280,

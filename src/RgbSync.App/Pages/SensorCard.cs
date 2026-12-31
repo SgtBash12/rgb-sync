@@ -39,7 +39,7 @@ public sealed class SensorCard : Border
             App.SensorState.NotInstalled => ("Turn on all readings",
                 "CPU temperature, fan speeds and drive health need a small helper with administrator rights. It only reads. Windows asks once.",
                 SensorSetup.Available ? "Set it up" : null),
-            App.SensorState.Outdated => ("The sensor helper needs an update", "This version of RgbSync comes with a newer one. Windows asks once.", "Update it"),
+            App.SensorState.Outdated => ("The sensor helper needs an update", "This version of Control Center comes with a newer one. Windows asks once.", "Update it"),
             App.SensorState.NoDriver => ("One driver is missing",
                 "CPU temperature and fan speeds are read through PawnIO, a signed driver that OpenRGB uses for the RAM lights too.", "Install PawnIO"),
             _ => ("Starting the sensor helper", "The readings appear here in a few seconds.", null),

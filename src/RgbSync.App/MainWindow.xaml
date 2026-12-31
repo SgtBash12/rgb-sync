@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="clr-namespace:RgbSync.App.Controls"
-        Title="RgbSync" Width="1280" Height="820" MinWidth="1060" MinHeight="660"
+        Title="Control Center" Width="1280" Height="820" MinWidth="1060" MinHeight="660"
         Background="{StaticResource Bg}" Foreground="{StaticResource Fg}" FontSize="13"
         WindowStartupLocation="CenterScreen">
     <Grid>
@@ -85,7 +85,7 @@
                 <!-- GET STARTED -->
                 <ScrollViewer x:Name="StartPage" MaxWidth="780" HorizontalAlignment="Left" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0" Visibility="Collapsed">
                     <StackPanel>
-                        <TextBlock Text="Welcome to RgbSync" Style="{StaticResource Heading}" FontSize="18" Margin="0,0,0,4"/>
+                        <TextBlock Text="Welcome to Control Center" Style="{StaticResource Heading}" FontSize="18" Margin="0,0,0,4"/>
                         <TextBlock Style="{StaticResource Hint}" Margin="0,0,0,12"
                                    Text="Five short steps and the whole PC lights up together. Each step shows a green tick when it's done. You can come back here any time from Settings."/>
                         <Border Style="{StaticResource Card}">
@@ -105,15 +105,15 @@
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
-                                <TextBlock x:Name="Step3Title" Text="3. Start RgbSync with Windows" Style="{StaticResource Heading}"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="RgbSync starts in the tray when you sign in, and you can find it in the Start menu by typing RgbSync."/>
+                                <TextBlock x:Name="Step3Title" Text="3. Start Control Center with Windows" Style="{StaticResource Heading}"/>
+                                <TextBlock Style="{StaticResource Hint}" Text="Control Center starts in the tray when you sign in, and you can find it in the Start menu by typing Control Center."/>
                                 <Button Content="Do both" Click="SetupAutostart_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock x:Name="Step4Title" Text="4. Find your fans" Style="{StaticResource Heading}"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="RgbSync lights one fan at a time and you click where it sits. Takes about two minutes."/>
+                                <TextBlock Style="{StaticResource Hint}" Text="Control Center lights one fan at a time and you click where it sits. Takes about two minutes."/>
                                 <Button Content="Find my fans" Click="SetupFans_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
                             </StackPanel>
                         </Border>
@@ -335,7 +335,7 @@
 
                                 <StackPanel x:Name="FinderIntro">
                                     <TextBlock Style="{StaticResource Hint}"
-                                               Text="RgbSync lights one fan at a time in white. You click where that fan sits in the case picture. It walks through every ARGB header on the board, so it works even if you don't know which fan is plugged in where."/>
+                                               Text="Control Center lights one fan at a time in white. You click where that fan sits in the case picture. It walks through every ARGB header on the board, so it works even if you don't know which fan is plugged in where."/>
                                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                         <TextBlock Text="LEDs per fan" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                         <TextBox x:Name="PerFanBox" Text="12" Width="50" MinHeight="30" AutomationProperties.Name="LEDs per fan"/>
@@ -479,7 +479,7 @@
                                 <c:ValueSlider x:Name="NightLevelSlider" Label="Night brightness" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1"
                                                Default="0.15" DisplayScale="100" Format="0" Unit="%"/>
                                 <CheckBox x:Name="LockBox" Content="Turn the lights off while the PC is locked (Win+L)" Click="Night_Changed" Margin="0,10,0,0"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="Hue lamps that follow the case go back to how they were before RgbSync while the PC is locked, and when it shuts down."/>
+                                <TextBlock Style="{StaticResource Hint}" Text="Hue lamps that follow the case go back to how they were before Control Center while the PC is locked, and when it shuts down."/>
                             </StackPanel>
                         </Border>
 
@@ -536,7 +536,7 @@
                                             ToolTip="Program is the name in Task Manager's Details tab, without .exe. For example SLDWORKS for SolidWorks and blender for Blender."/>
                                 </StackPanel>
                                 <TextBlock Style="{StaticResource Hint}"
-                                           Text="While one of these programs is in front, RgbSync uses its profile. Switching away brings your normal profile back. Changes are saved straight away."/>
+                                           Text="While one of these programs is in front, Control Center uses its profile. Switching away brings your normal profile back. Changes are saved straight away."/>
                                 <DataGrid x:Name="AutoGrid" AutoGenerateColumns="False" CanUserAddRows="True" CanUserDeleteRows="True"
                                           HeadersVisibility="Column" Height="150" Margin="0,6,0,0"
                                           RowEditEnding="AutoGrid_RowEditEnding" CellEditEnding="AutoGrid_CellEditEnding">
@@ -555,7 +555,7 @@
                                 <TextBlock Text="Alerts" Style="{StaticResource Heading}"/>
                                 <CheckBox x:Name="AlertsBox" Content="Pulse the case when a Blender render finishes (green) or is cancelled (red)" Click="AlertsBox_Click"/>
                                 <TextBlock Style="{StaticResource Hint}"
-                                           Text="Needs the small RgbSync add-on in Blender. Click below, then in Blender: Edit → Preferences → Add-ons → Install from disk, pick the file and tick it. The version for RgbSync 2.0 also keeps a list of your renders under History, so install it again if you had it."/>
+                                           Text="Needs the small Control Center add-on in Blender. Click below, then in Blender: Edit → Preferences → Add-ons → Install from disk, pick the file and tick it. The version for Control Center 2.0 also keeps a list of your renders under History, so install it again if you had it."/>
                                 <WrapPanel Margin="0,8,0,0">
                                     <Button Content="Get Blender add-on" Click="BlenderAddon_Click" Margin="0,0,6,6"/>
                                     <Button Content="Test green" Click="TestAlert_Click" Tag="done" Margin="0,0,6,6"/>
@@ -643,7 +643,7 @@
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Text="Start-up" Style="{StaticResource Heading}"/>
-                                <CheckBox x:Name="AutostartBox" Content="Start RgbSync when I sign in to Windows" Click="AutostartBox_Click"/>
+                                <CheckBox x:Name="AutostartBox" Content="Start Control Center when I sign in to Windows" Click="AutostartBox_Click"/>
                                 <CheckBox x:Name="MinimizedBox" Content="Start in the tray (no window)" Click="MinimizedBox_Click"/>
                             </StackPanel>
                         </Border>
@@ -665,7 +665,7 @@
                                 <TextBlock Text="Sensors and history" Style="{StaticResource Heading}"/>
                                 <TextBlock x:Name="SensorStateText" Style="{StaticResource Hint}"/>
                                 <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
-                                           Text="The helper starts and stops with RgbSync and only reads. Readings are kept for 30 days on this PC and are never sent anywhere."/>
+                                           Text="The helper starts and stops with Control Center and only reads. Readings are kept for 30 days on this PC and are never sent anywhere."/>
                                 <WrapPanel Margin="0,8,0,0">
                                     <Button Content="Open the history folder" Click="OpenHistory_Click" Margin="0,0,6,6"/>
                                     <Button x:Name="RemoveSensorsButton" Content="Remove the helper…" Click="RemoveSensors_Click" Margin="0,0,6,6"/>
@@ -687,7 +687,7 @@
                             <StackPanel>
                                 <TextBlock Text="OpenRGB" Style="{StaticResource Heading}"/>
                                 <TextBlock Style="{StaticResource Hint}"
-                                           Text="RgbSync talks to the lights through OpenRGB, which needs to run in the background with its SDK server on, and with administrator rights for the RAM."/>
+                                           Text="Control Center talks to the lights through OpenRGB, which needs to run in the background with its SDK server on, and with administrator rights for the RAM."/>
                                 <TextBlock Text="OpenRGB.exe" Style="{StaticResource Label}"/>
                                 <DockPanel>
                                     <Button DockPanel.Dock="Right" Content="Browse…" Click="BrowseOpenRgb_Click" Margin="6,0,0,0"/>
@@ -709,15 +709,15 @@
                                 <TextBlock Text="Frames per second" Style="{StaticResource Label}"/>
                                 <ComboBox x:Name="FpsBox" SelectionChanged="FpsBox_SelectionChanged" Width="100" MinHeight="32" HorizontalAlignment="Left"
                                           AutomationProperties.Name="Frames per second"/>
-                                <TextBlock Text="Colour when RgbSync closes" Style="{StaticResource Label}"/>
+                                <TextBlock Text="Colour when Control Center closes" Style="{StaticResource Label}"/>
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="FallbackChip" Style="{StaticResource ChipButton}" Width="44" Height="32" Click="FallbackChip_Click"
-                                            AutomationProperties.Name="Colour when RgbSync closes" ToolTip="Click to change"/>
+                                            AutomationProperties.Name="Colour when Control Center closes" ToolTip="Click to change"/>
                                     <TextBlock x:Name="FallbackText" VerticalAlignment="Center" Margin="10,0,0,0"/>
                                 </StackPanel>
                                 <Button Content="Open settings folder" HorizontalAlignment="Left" Click="OpenFolder_Click" Margin="0,14,0,0"/>
                                 <TextBlock Text="Settings backups" Style="{StaticResource Label}"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="RgbSync keeps a copy of your settings and profiles before each new version first starts (the last 5)."/>
+                                <TextBlock Style="{StaticResource Hint}" Text="Control Center keeps a copy of your settings and profiles before each new version first starts (the last 5)."/>
                                 <DockPanel Margin="0,6,0,0">
                                     <Button DockPanel.Dock="Right" Content="Restore…" Click="RestoreBackup_Click" Margin="6,0,0,0"/>
                                     <ComboBox x:Name="BackupBox" MinHeight="32" AutomationProperties.Name="Settings backup"/>

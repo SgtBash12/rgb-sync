@@ -85,13 +85,13 @@ public partial class App : Application
         _singleInstance = new Mutex(true, @"Local\RgbSync.SingleInstance", out bool first);
         if (!first && e.Args.Contains("--restarted"))
         {
-            // Restarted by RgbSync itself (after restoring a backup): wait for the old copy to finish closing.
+            // Restarted by Control Center itself (after restoring a backup): wait for the old copy to finish closing.
             try { first = _singleInstance.WaitOne(TimeSpan.FromSeconds(15)); }
             catch (AbandonedMutexException) { first = true; }
         }
         if (!first)
         {
-            MessageBox.Show("RgbSync is already running. Look for its icon in the system tray.", "RgbSync");
+            MessageBox.Show("Control Center, or its older version RgbSync, is already running. Look for its icon next to the clock. To start this version, exit the other one there first.", "Control Center");
             Shutdown();
             return;
         }
@@ -101,12 +101,12 @@ public partial class App : Application
         {
             Log.Error("Unhandled error in the window", args.Exception);
             MessageBox.Show(args.Exception.Message + "\n\nSettings → About → Copy diagnostics puts the details on the clipboard.",
-                "RgbSync error", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "Control Center error", MessageBoxButton.OK, MessageBoxImage.Warning);
             args.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
-            Log.Error("RgbSync crashed", args.ExceptionObject as Exception);
+            Log.Error("Control Center crashed", args.ExceptionObject as Exception);
             // Leave the case on a calm, known colour instead of a frozen frame.
             try { Engine?.Stop(applyFallback: true); } catch { }
             try { SaveNow(); } catch { }
@@ -121,7 +121,7 @@ public partial class App : Application
 
         Settings = Store.LoadSettings();
         BackupOnVersionChange();
-        Log.Info($"RgbSync {Version} started");
+        Log.Info($"Control Center {Version} started");
         if (!Store.ListProfiles().Contains(Settings.ActiveProfile))
             Settings.ActiveProfile = Store.ListProfiles().First();
         if (Store.RecoveredFrom is { } recovered) Log.Warn("The settings file was damaged. Used " + recovered);
@@ -146,7 +146,7 @@ public partial class App : Application
             if (!s.StartsWith("Running", StringComparison.Ordinal) && !s.StartsWith("Connecting", StringComparison.Ordinal) && s != _lastLoggedStatus)
                 Log.Info("Status: " + (_lastLoggedStatus = s));
             else if (s.StartsWith("Running", StringComparison.Ordinal)) _lastLoggedStatus = "";
-            if (_tray != null) _tray.Text = Truncate("RgbSync: " + s, 63);
+            if (_tray != null) _tray.Text = Truncate("Control Center: " + s, 63);
         });
 
         CreateTray();
@@ -194,7 +194,7 @@ public partial class App : Application
         StartSignalWatcher();
         ApplyHotkeys();
 
-        global::RgbSync.App.Startup.RefreshStartMenuShortcut();
+        global::RgbSync.App.Startup.RefreshPaths();
         bool minimized = e.Args.Contains("--minimized") && Settings.StartMinimized && Settings.SetupDone;
         if (!minimized) ShowWindow();
         StartMonitoring();
@@ -219,7 +219,7 @@ public partial class App : Application
         Store.SaveSettings(Settings);
     }
 
-    /// <summary>Puts a backup back and restarts RgbSync so everything reloads from it.</summary>
+    /// <summary>Puts a backup back and restarts Control Center so everything reloads from it.</summary>
     public void RestoreBackup(string folder)
     {
         Store.Restore(folder);
@@ -291,7 +291,7 @@ public partial class App : Application
         if (all.Count == 0) return;
         int i = all.IndexOf(Settings.ActiveProfile);
         LoadProfile(all[((i + direction) % all.Count + all.Count) % all.Count]);
-        _tray?.ShowBalloonTip(1500, "RgbSync", Settings.ActiveProfile, Forms.ToolTipIcon.None);
+        _tray?.ShowBalloonTip(1500, "Control Center", Settings.ActiveProfile, Forms.ToolTipIcon.None);
     }
 
     /// <summary>Saves half a second after the last change, so dragging a slider writes the file once.</summary>
@@ -335,7 +335,7 @@ public partial class App : Application
     {
         if (Engine.Paused || _focus) return;
         var program = ForegroundApp.Current();
-        if (program is null || string.Equals(program, "RgbSync", StringComparison.OrdinalIgnoreCase)) return;
+        if (program is null || program.Equals("ControlCenter", StringComparison.OrdinalIgnoreCase) || program.Equals("RgbSync", StringComparison.OrdinalIgnoreCase)) return;
         var wanted = _picker.Pick(Settings.AutoProfiles, program, Store.ProfileExists, DateTime.UtcNow);
         if (wanted == _autoProfile) return;
 
@@ -548,7 +548,7 @@ public partial class App : Application
     private void CreateTray()
     {
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open RgbSync", null, (_, _) => ShowWindow());
+        menu.Items.Add("Open Control Center", null, (_, _) => ShowWindow());
         _profilesMenu = new Forms.ToolStripMenuItem("Profiles");
         menu.Items.Add(_profilesMenu);
         var brightness = new Forms.ToolStripMenuItem("Brightness");
@@ -572,7 +572,7 @@ public partial class App : Application
         _tray = new Forms.NotifyIcon
         {
             Icon = new System.Drawing.Icon(iconStream),
-            Text = "RgbSync",
+            Text = "Control Center",
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -664,7 +664,7 @@ public partial class App : Application
         // Full brightness for the fallback colour, even if the PC was locked or in night mode.
         Engine.BrightnessFactor = 1;
         Engine.Stop(applyFallback: true, lightsOff ? Rgb.Black : null);
-        // The Hue lamps are room lights: they go back to how they were before RgbSync took them over. This waits for the
+        // The Hue lamps are room lights: they go back to how they were before Control Center took them over. This waits for the
         // bridge, so it comes after the case: Windows gives a closing program only a few seconds.
         Hue?.Dispose();
         Engine.Dispose();

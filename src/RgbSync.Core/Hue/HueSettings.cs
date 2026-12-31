@@ -4,7 +4,7 @@ public sealed class HueSettings
 {
     public bool Enabled { get; set; }
     public string BridgeIp { get; set; } = "";
-    /// <summary>The key the bridge gave RgbSync when its button was pressed. Only valid on this bridge.</summary>
+    /// <summary>The key the bridge gave Control Center when its button was pressed. Only valid on this bridge.</summary>
     public string Username { get; set; } = "";
     /// <summary>The bridge's id from its certificate. Only this bridge gets the key.</summary>
     public string BridgeId { get; set; } = "";

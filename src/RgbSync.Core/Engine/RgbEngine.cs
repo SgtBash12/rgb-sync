@@ -282,7 +282,7 @@ public sealed class RgbEngine : IDisposable
     {
         if (_running) return;
         _running = true;
-        _thread = new Thread(Loop) { IsBackground = true, Name = "RgbSync engine" };
+        _thread = new Thread(Loop) { IsBackground = true, Name = "Control Center engine" };
         _thread.Start();
     }
 

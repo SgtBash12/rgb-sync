@@ -36,7 +36,7 @@ public sealed class CoolingPage : ScrollViewer
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(290) });
-        var head = Ui.Stack(Ui.Title("Cooling"), Ui.Note("Your fans and temperatures. The BIOS runs the fans, RgbSync only reads them.").Margin(0, 2, 0, 16));
+        var head = Ui.Stack(Ui.Title("Cooling"), Ui.Note("Your fans and temperatures. The BIOS runs the fans, Control Center only reads them.").Margin(0, 2, 0, 16));
         _showEmpty.Click += (_, _) => { _list.Children.Clear(); _rows.Clear(); Refresh(); };
         var left = Ui.Stack(_setup, _none, _list, _showEmpty);
         var tips = Ui.Card(Ui.Stack(Ui.Text("Name your fans", 15, bold: true),

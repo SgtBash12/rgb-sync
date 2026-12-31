@@ -68,7 +68,7 @@ public static class HueConnection
             catch (HttpRequestException ex) when (ex.InnerException is AuthenticationException)
             {
                 throw new HueCertificateException("The device at this address couldn't prove that it is your Hue Bridge, so nothing was sent to it. "
-                    + "Update the bridge in the Hue app. If you have a new bridge, pair RgbSync with it again.", ex);
+                    + "Update the bridge in the Hue app. If you have a new bridge, pair Control Center with it again.", ex);
             }
         }
     }

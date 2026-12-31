@@ -47,7 +47,7 @@ public sealed class HueSync : IDisposable
     }
 
     /// <summary>
-    /// While suspended (the PC is locked) the lamps go back to how they were before RgbSync, and stay that way
+    /// While suspended (the PC is locked) the lamps go back to how they were before Control Center, and stay that way
     /// until it is cleared again.
     /// </summary>
     public bool Suspended

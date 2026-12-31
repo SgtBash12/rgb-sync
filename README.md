@@ -1,11 +1,13 @@
-# RgbSync
+# Control Center
 
-Synced ARGB effects for my PC (Corsair FRAME 4000D build). RgbSync places every LED on a map of the case
+Called RgbSync until 2.0. The settings folder, the Windows tasks and the code keep that name, so updating keeps everything.
+
+Synced ARGB effects for my PC (Corsair FRAME 4000D build). Control Center places every LED on a map of the case
 (RAM, graphics card, motherboard, pump and every fan) and plays one effect across all of them, so a wave
 really flows from the front fans, over the RAM and GPU, to the rear.
 
 It uses [OpenRGB](https://openrgb.org) as the hardware layer and talks to it over the OpenRGB SDK.
-RgbSync never writes to the hardware directly. Since 2.0 it also shows how the PC is doing: temperatures, fan
+Control Center never writes to the hardware directly. Since 2.0 it also shows how the PC is doing: temperatures, fan
 speeds, history and drive health. It only reads them; the BIOS still controls the fans.
 
 ## What it does
@@ -38,7 +40,7 @@ speeds, history and drive health. It only reads them; the BIOS still controls th
   rename, add or remove the fan places under Case map → Your case. Fans already found follow their place.
 - **Philips Hue:** lamps in a room or zone follow the case effects through the bridge on your network. Each lamp
   takes the colour the effect has at its place around the PC and fades there softly (1.5 s by default). They go
-  back to how they were before RgbSync while Windows is locked and when the PC shuts down. They show as named bulbs on the map.
+  back to how they were before Control Center while Windows is locked and when the PC shuts down. They show as named bulbs on the map.
 - **Case map:** click a fan, the pump or a strip in the preview and drag it (or use the arrow keys) to adjust.
 - **Screen sync:** the case follows your screen (whole-screen average or mapped by position). The capture is a
   48×27 image kept in memory only, and only while that effect runs.
@@ -70,19 +72,19 @@ speeds, history and drive health. It only reads them; the BIOS still controls th
 - **Transition time** (Settings → Transitions, default 400 ms, up to 2 s) sets how fast a light can go from off to on. Raise it for a
   softer look, or set it to 0 for instant changes.
 - **OpenRGB stays local:** the setup button adds a Windows Firewall rule that blocks OpenRGB's SDK port from the
-  network. RgbSync connects over 127.0.0.1 only.
-- **No hardware writes beyond colours:** RgbSync never saves to the RAM's or board's own memory.
+  network. Control Center connects over 127.0.0.1 only.
+- **No hardware writes beyond colours:** Control Center never saves to the RAM's or board's own memory.
 - **Privacy:** nothing leaves your home network. *Find bridge* on the Hue page is the one exception: it asks Philips' website
   for the address of your bridge. Screen capture is never saved. Readings are kept for 30 days in `%APPDATA%\RgbSync`.
 - **Sensor helper:** CPU, fan and drive readings need administrator rights, so a small separate program does only that. It is
   installed to `C:\Program Files\RgbSync` after one administrator prompt, started by a scheduled task, takes no
-  commands and never writes to a fan. It uses the signed [PawnIO](https://pawnio.eu) driver, not WinRing0. RgbSync itself runs without
+  commands and never writes to a fan. It uses the signed [PawnIO](https://pawnio.eu) driver, not WinRing0. Control Center itself runs without
   administrator rights. Remove the helper again under Settings.
-- **Administrator rights:** both setup buttons start RgbSync itself once with administrator rights. No scripts are used, and only an
-  administrator can change the two scheduled tasks. Keep `RgbSync.exe` and OpenRGB in `C:\Program Files`: anywhere else, a
-  harmful program could replace them and get those rights at the next prompt or sign-in. `RgbSync.exe` isn't signed.
+- **Administrator rights:** both setup buttons start Control Center itself once with administrator rights. No scripts are used, and only an
+  administrator can change the two scheduled tasks. Keep `ControlCenter.exe` and OpenRGB in `C:\Program Files`: anywhere else, a
+  harmful program could replace them and get those rights at the next prompt or sign-in. `ControlCenter.exe` isn't signed.
 - **Philips Hue:** the bridge is only contacted at an address in your home network. The connection is encrypted, and
-  RgbSync checks the bridge's Philips certificate and id before it sends anything. A bridge that is too old for this has to be updated in
+  Control Center checks the bridge's Philips certificate and id before it sends anything. A bridge that is too old for this has to be updated in
   the Hue app first; the round first-generation bridge doesn't work. The bridge key is stored in `%APPDATA%\RgbSync\settings.json`.
 
 ## Setup
@@ -90,10 +92,10 @@ speeds, history and drive health. It only reads them; the BIOS still controls th
 1. **Remove or disable RGB Fusion** (Gigabyte Control Center can stay for drivers and BIOS updates).
    Two programs controlling the same lights makes them flicker.
 2. Put **OpenRGB 1.0** in `C:\Program Files\OpenRGB\`. In OpenRGB, open *SDK Server* and click *Start Server* (port 6742).
-3. Download `RgbSync.exe` from the newest release on the repository's **Releases** page
-   and put it somewhere permanent, best `C:\Program Files\RgbSync\`.
-4. Start RgbSync. In **Settings**:
-   - tick *Start RgbSync when I sign in to Windows*,
+3. Download `ControlCenter.exe` from the newest release on the repository's **Releases** page
+   and put it somewhere permanent, best `C:\Program Files\Control Center\`.
+4. Start Control Center. In **Settings**:
+   - tick *Start Control Center when I sign in to Windows*,
    - browse to `OpenRGB.exe` and click *Start OpenRGB at sign-in* (one administrator prompt; OpenRGB needs
      admin rights for the RAM).
 5. In **Case map → Find your fans**, click *Start*. For each fan that lights up white, click where it is in the
@@ -104,7 +106,7 @@ speeds, history and drive health. It only reads them; the BIOS still controls th
 
 ## Making a release
 
-Publish a new release on GitHub from `main` (for example tag `v1.0.1`). GitHub Actions builds the app and attaches `RgbSync.exe` to it.
+Publish a new release on GitHub from `main` (for example tag `v1.0.1`). GitHub Actions builds the app and attaches `ControlCenter.exe` to it.
 
 ## Build from source
 

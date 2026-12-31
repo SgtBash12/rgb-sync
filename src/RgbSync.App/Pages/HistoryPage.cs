@@ -171,7 +171,7 @@ public sealed class HistoryPage : Grid
             _renders.Children.Add(b);
         }
         if (all.Count == 0 && running is null)
-            _renders.Children.Add(Ui.Note("No renders yet. They show up here once the RgbSync add-on for Blender is updated: Automation, Alerts, Get Blender add-on."));
+            _renders.Children.Add(Ui.Note("No renders yet. They show up here once the Control Center add-on for Blender is updated: Automation, Alerts, Get Blender add-on."));
 
         _detailCard.Visibility = _selected is null ? Visibility.Collapsed : Visibility.Visible;
         if (_selected is not { } s) return;
@@ -200,7 +200,7 @@ public sealed class HistoryPage : Grid
 
     private async void Export()
     {
-        var dlg = new Microsoft.Win32.SaveFileDialog { FileName = $"RgbSync history {DateTime.Now:yyyy-MM-dd}.csv", Filter = "CSV for spreadsheets|*.csv" };
+        var dlg = new Microsoft.Win32.SaveFileDialog { FileName = $"Control Center history {DateTime.Now:yyyy-MM-dd}.csv", Filter = "CSV for spreadsheets|*.csv" };
         if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
         var to = _fixed?.To ?? DateTime.UtcNow;
         var from = _fixed?.From ?? to - _period;

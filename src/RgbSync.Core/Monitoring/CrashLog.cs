@@ -13,7 +13,7 @@ public sealed class CrashReport
 }
 
 /// <summary>
-/// The PC's black box. While RgbSync runs it writes the readings to disk every two seconds. When Windows starts again
+/// The PC's black box. While Control Center runs it writes the readings to disk every two seconds. When Windows starts again
 /// without a proper shutdown before it, those last readings become a crash report.
 /// </summary>
 public sealed class CrashLog
@@ -52,7 +52,7 @@ public sealed class CrashLog
     /// <summary>
     /// Call once at start. Returns a new report when the PC went down without a proper shutdown since the last run.
     /// </summary>
-    /// <param name="bootUtc">When Windows started. If it is before the last reading, only RgbSync itself stopped, not the PC.</param>
+    /// <param name="bootUtc">When Windows started. If it is before the last reading, only Control Center itself stopped, not the PC.</param>
     public CrashReport? Begin(DateTime nowUtc, DateTime bootUtc, HealthSettings limits)
     {
         CrashReport? report = null;
@@ -130,7 +130,7 @@ public sealed class CrashLog
     public void Sleeping() => SetState("asleep");
     public void Awake() => SetState("running");
 
-    /// <summary>RgbSync or Windows is closing properly.</summary>
+    /// <summary>Control Center or Windows is closing properly.</summary>
     public void EndClean()
     {
         _file?.Dispose();

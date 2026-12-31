@@ -9,12 +9,12 @@ using System.Threading.Tasks;
 namespace RgbSync.App;
 
 /// <summary>
-/// Setup steps that need administrator rights. RgbSync starts itself again with one argument, after the Windows prompt.
+/// Setup steps that need administrator rights. Control Center starts itself again with one argument, after the Windows prompt.
 /// No scripts and nothing in Temp: another program could change those between writing and running them.
 /// </summary>
 public static class Elevated
 {
-    /// <summary>RgbSync's folder in Program Files, where only an administrator can change files.</summary>
+    /// <summary>Control Center's folder in Program Files, where only an administrator can change files.</summary>
     public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RgbSync");
     private static string ErrorFile => Path.Combine(Folder, "setup-error.txt");
 

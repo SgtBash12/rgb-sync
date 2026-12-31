@@ -12,6 +12,8 @@ public static class Startup
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "RgbSync";
+    // The app was called RgbSync until 2.0. These names, the settings folder and the helper keep the old name, so an update
+    // replaces what is already set up instead of adding a second copy.
     public const string OpenRgbTaskName = "OpenRGB server (RgbSync)";
 
     private static string ExePath => Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule!.FileName;
@@ -121,11 +123,13 @@ public static class Startup
     public static bool OpenRgbTaskExists => Tasks("/Query");
 
     private static string StartMenuShortcut => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Control Center.lnk");
+    private static string OldShortcut => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.Programs), "RgbSync.lnk");
 
-    public static bool StartMenuShortcutExists => File.Exists(StartMenuShortcut);
+    public static bool StartMenuShortcutExists => File.Exists(StartMenuShortcut) || File.Exists(OldShortcut);
 
-    /// <summary>Creates (or points to the current exe) the Start menu shortcut, so RgbSync can be found by typing its name.</summary>
+    /// <summary>Creates (or points to the current exe) the Start menu shortcut, so Control Center can be found by typing its name.</summary>
     public static void CreateStartMenuShortcut()
     {
         var type = Type.GetTypeFromProgID("WScript.Shell") ?? throw new InvalidOperationException("Windows Script Host is not available.");
@@ -135,9 +139,10 @@ public static class Startup
             dynamic link = shell.CreateShortcut(StartMenuShortcut);
             link.TargetPath = ExePath;
             link.WorkingDirectory = Path.GetDirectoryName(ExePath) ?? "";
-            link.Description = "RgbSync: lighting for the whole PC";
+            link.Description = "Control Center: lighting for the whole PC";
             link.IconLocation = ExePath + ",0";
             link.Save();
+            if (File.Exists(OldShortcut)) File.Delete(OldShortcut);
             System.Runtime.InteropServices.Marshal.FinalReleaseComObject(link);
         }
         finally
@@ -146,9 +151,13 @@ public static class Startup
         }
     }
 
-    /// <summary>When the exe has moved, the Start menu shortcut is pointed at the new place. Silent.</summary>
-    public static void RefreshStartMenuShortcut()
+    /// <summary>
+    /// When the exe has moved or got a new name, the sign-in entry and the Start menu shortcut are pointed at it. Silent.
+    /// Without this, Windows would go on starting the old version.
+    /// </summary>
+    public static void RefreshPaths()
     {
+        try { if (IsEnabled) SetEnabled(true); } catch { /* keep the old one */ }
         if (!StartMenuShortcutExists) return;
         try { CreateStartMenuShortcut(); } catch { /* keep the old one */ }
     }

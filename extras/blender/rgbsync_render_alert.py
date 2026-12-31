@@ -1,15 +1,15 @@
 bl_info = {
-    "name": "RgbSync render alert",
-    "author": "RgbSync",
+    "name": "Control Center render alert",
+    "author": "Control Center",
     "version": (2, 0, 0),
     "blender": (3, 0, 0),
     "location": "Runs in the background",
-    "description": "Pulses the PC lighting when a render finishes or is cancelled, and lists renders in RgbSync (needs RgbSync running).",
+    "description": "Pulses the PC lighting when a render finishes or is cancelled, and lists renders in Control Center (needs Control Center running).",
     "category": "Render",
 }
 
 # How it works: when a render starts or ends, this writes a small file into %APPDATA%\RgbSync\signals. The file for a
-# start holds the name of the .blend file. RgbSync watches that folder, pulses the case and keeps the render's
+# start holds the name of the .blend file. Control Center watches that folder, pulses the case and keeps the render's
 # temperatures and power under History. Nothing leaves the PC.
 
 import os

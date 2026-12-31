@@ -7,13 +7,15 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>RgbSync</AssemblyName>
+    <AssemblyName>ControlCenter</AssemblyName>
+    <AssemblyTitle>Control Center</AssemblyTitle>
+    <Product>Control Center</Product>
     <RootNamespace>RgbSync.App</RootNamespace>
     <ApplicationIcon>Assets\RgbSync.ico</ApplicationIcon>
     <Version>2.0.0</Version>
     <StartupObject>RgbSync.App.Program</StartupObject>
   </PropertyGroup>
-  <!-- The sensor helper travels inside RgbSync.exe. Build it first and pass its path: -p:HelperExe=... -->
+  <!-- The sensor helper travels inside ControlCenter.exe. Build it first and pass its path: -p:HelperExe=... -->
   <ItemGroup Condition="'$(HelperExe)' != ''">
     <EmbeddedResource Include="$(HelperExe)" LogicalName="RgbSync.Sensors.exe" />
   </ItemGroup>

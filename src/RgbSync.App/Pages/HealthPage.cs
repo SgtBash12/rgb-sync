@@ -236,7 +236,7 @@ public sealed class HealthPage : ScrollViewer
     {
         var sb = new StringBuilder();
         var inv = CultureInfo.InvariantCulture;
-        sb.AppendLine($"RgbSync crash report: unexpected restart, last reading {report.TimeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", inv)}");
+        sb.AppendLine($"Control Center crash report: unexpected restart, last reading {report.TimeUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", inv)}");
         sb.AppendLine(report.Verdict);
         sb.AppendLine();
         string N(double? v, string unit) => v is { } d ? d.ToString("0", inv) + unit : "-";

@@ -8,7 +8,7 @@ public static class FanMapReport
     public static string Build(IReadOnlyList<RgbDevice> devices, LayoutConfig layout)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("RgbSync fan map");
+        sb.AppendLine("Control Center fan map");
         bool any = false;
         foreach (var dev in devices.Where(d => d.Kind is RgbDeviceKind.Motherboard or RgbDeviceKind.LedStrip))
         {

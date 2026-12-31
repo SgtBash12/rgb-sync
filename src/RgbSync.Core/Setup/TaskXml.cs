@@ -2,16 +2,16 @@ using System.Security;
 
 namespace RgbSync.Core.Setup;
 
-/// <summary>The two Windows tasks RgbSync creates. Both run with administrator rights, so only an administrator may change them.</summary>
+/// <summary>The two Windows tasks Control Center creates. Both run with administrator rights, so only an administrator may change them.</summary>
 public static class TaskXml
 {
-    /// <summary>The sensor helper. No trigger: it only runs when RgbSync asks.</summary>
+    /// <summary>The sensor helper. No trigger: it only runs when Control Center asks.</summary>
     public static string Sensors(string exe, string userSid) => Build(exe, $"--user {userSid}", userSid, atSignIn: false,
-        "Reads temperatures, fan speeds and drive health for RgbSync. Started by RgbSync, and stops when RgbSync closes.");
+        "Reads temperatures, fan speeds and drive health for Control Center. Started by Control Center, and stops when Control Center closes.");
 
     /// <summary>OpenRGB with its server on, minimised, shortly after sign-in.</summary>
     public static string OpenRgb(string exe, string userSid) => Build(exe, "--server --startminimized", userSid, atSignIn: true,
-        "Starts OpenRGB for RgbSync. OpenRGB needs administrator rights to reach the RAM lights.");
+        "Starts OpenRGB for Control Center. OpenRGB needs administrator rights to reach the RAM lights.");
 
     // The person may start the task (FR + FX) but not change it.
     private static string Build(string exe, string arguments, string userSid, bool atSignIn, string description) => $"""

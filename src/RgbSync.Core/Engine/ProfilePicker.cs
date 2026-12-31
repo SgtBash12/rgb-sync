@@ -11,7 +11,7 @@ public sealed class ProfilePicker
     // Picking a profile from the tray or the desktop puts one of these in front for a moment. That isn't leaving the program.
     private static readonly HashSet<string> Shell = new(StringComparer.OrdinalIgnoreCase)
     {
-        "RgbSync", "explorer", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "SearchApp", "TextInputHost", "ApplicationFrameHost",
+        "ControlCenter", "RgbSync", "explorer", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "SearchApp", "TextInputHost", "ApplicationFrameHost",
     };
 
     /// <summary>How recently a rule must have applied for a manual pick to override it.</summary>
