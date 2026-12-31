@@ -446,6 +446,8 @@ public static class BuiltInProfiles
         ["Ocean wave"] = new() { Type = EffectType.Wave, Colors = new() { "#0050FF", "#00E0FF", "#0020A0" }, Speed = 0.2, Scale = 1, Direction = 180 },
         ["Rainbow sweep"] = new() { Type = EffectType.Rainbow, Speed = 0.15, Scale = 1, Direction = 180 },
         ["Rainbow fans"] = new() { Type = EffectType.RainbowFans, Speed = 0.12, Pulse = 0.5 },
+        ["Christmas"] = new() { Type = EffectType.Christmas, Speed = 0.05, Pulse = 0.6 },
+        ["Fireworks"] = new() { Type = EffectType.Fireworks, Speed = 0.45 },
         ["Arctic white"] = new() { Type = EffectType.Static, Colors = new() { "#FFFFFF" } },
         ["Ice breathing"] = new() { Type = EffectType.Breathing, Colors = new() { "#0A3DFF", "#1E90FF", "#66CCFF", "#BDE8FF", "#FFFFFF" }, Speed = 0.15 },
         ["Calm breathing"] = new() { Type = EffectType.Breathing, Colors = new() { "#00A0FF", "#FFFFFF" }, Speed = 0.12 },

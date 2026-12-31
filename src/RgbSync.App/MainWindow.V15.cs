@@ -181,7 +181,7 @@ public partial class MainWindow
         {
             double x = i / (double)(ThumbSteps - 1);
             // A strip across the case at mid height; as a ring too, so spinning comets travel along it.
-            var p = new LedPoint(0, i, x, 0.5, x, "", th.Tile.Type is EffectType.Spin or EffectType.RainbowFans);
+            var p = new LedPoint(0, i, x, 0.5, x, "", th.Tile.Type is EffectType.Spin or EffectType.RainbowFans or EffectType.Christmas);
             var c = th.Effect.Evaluate(p, t);
             th.Brush.GradientStops[i].Color = Color.FromRgb(c.R, c.G, c.B);
         }

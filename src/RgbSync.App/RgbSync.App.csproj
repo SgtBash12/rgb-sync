@@ -12,7 +12,7 @@
     <Product>Control Center</Product>
     <RootNamespace>RgbSync.App</RootNamespace>
     <ApplicationIcon>Assets\RgbSync.ico</ApplicationIcon>
-    <Version>2.1.1</Version>
+    <Version>2.2.0</Version>
     <StartupObject>RgbSync.App.Program</StartupObject>
   </PropertyGroup>
   <!-- The sensor helper travels inside ControlCenter.exe. Build it first and pass its path: -p:HelperExe=... -->

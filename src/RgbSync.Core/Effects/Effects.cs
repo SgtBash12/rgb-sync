@@ -31,6 +31,8 @@ public static class EffectFactory
             EffectType.ColorCycle => new ColorCycleEffect(colors, s.Speed),
             EffectType.Spin => new SpinEffect(colors, s.Speed, s.TailLength, s.Direction, s.Scale),
             EffectType.RainbowFans => new RainbowFansEffect(s.Speed, s.Pulse),
+            EffectType.Christmas => new ChristmasEffect(s.Speed, s.Pulse),
+            EffectType.Fireworks => new FireworksEffect(s.Speed),
             EffectType.Keyframes => new KeyframeEffect(s.Keyframes, s.Direction, s.Scale, s.LoopBlend),
             EffectType.Screen => new ScreenEffect(inputs.Screen, s.ScreenMode, s.Smoothing, s.Saturation),
             EffectType.Monitor => new MonitorEffect(inputs.Metrics, s.Metric, s.MetricMin, s.MetricMax,
@@ -130,6 +132,88 @@ public sealed class RainbowFansEffect(double speed, double pulse) : IEffect
         // Squared like Breathing, so it looks even to the eye.
         double level = 1 - Math.Clamp(pulse, 0, 0.95) * (1 - light * light);
         return Rgb.FromHsv(hue, 1, 1).Scale(level);
+    }
+}
+
+/// <summary>
+/// Every fan and the pump carry a wreath of red, warm white and green that turns slowly. Other parts are one colour each
+/// and take turns, so the two memory sticks are red and green at the same time. Single lights twinkle in warm white.
+/// </summary>
+public sealed class ChristmasEffect(double speed, double twinkle) : IEffect
+{
+    private static readonly Rgb Red = new(230, 0, 0), Green = new(0, 170, 20), Warm = new(255, 150, 60);
+    // Red and green get the long stretches and warm white the short ones between them.
+    private static readonly Rgb[] Wreath = { Red, Red, Red, Warm, Green, Green, Green, Warm };
+
+    public Rgb Evaluate(in LedPoint p, double t)
+    {
+        var color = Palette.Sample(Wreath, p.IsRing ? p.Angle - t * speed : p.Device * 0.5 + p.X - t * speed * 0.5);
+        // Each light has its own rhythm: mostly dark, then a soft glint of about a second.
+        double own = Noise.At(p.Device, p.Led), rhythm = Math.Sin(2 * Math.PI * (t / (5 + 5 * own) + own * 7));
+        double glint = Math.Clamp(twinkle, 0, 1) * Math.Pow(Math.Max(0, rhythm), 12);
+        return Rgb.Lerp(color.Scale(1 - 0.35 * Math.Clamp(twinkle, 0, 1)), Warm, glint);
+    }
+}
+
+/// <summary>
+/// Rockets rise from below and open into rings of light that grow, glow and fade across the case. Everything follows
+/// from the time, so it looks the same on every part and never repeats in a noticeable way.
+/// </summary>
+public sealed class FireworksEffect(double speed) : IEffect
+{
+    private const double Rise = 1.8, Burst = 4, Ground = 1.12;
+    private static readonly Rgb Night = new(0, 2, 14), Rocket = new(255, 140, 40);
+    private static readonly Rgb[] Shells =
+        { new(255, 150, 20), new(255, 20, 20), new(30, 230, 60), new(40, 90, 255), new(230, 30, 200), new(255, 220, 180), new(0, 210, 230) };
+
+    public Rgb Evaluate(in LedPoint p, double t)
+    {
+        double every = 1 / Math.Clamp(speed, 0.02, 3);
+        double r = Night.R, g = Night.G, b = Night.B;
+        void Add(Rgb c, double light) { r += c.R * light; g += c.G * light; b += c.B * light; }
+        // Start with a rocket already on its way, so the case isn't dark at first.
+        for (int i = (int)Math.Floor((t - Rise - Burst) / every) - 1; i * every <= t; i++)
+        {
+            double age = t - (i + 0.6 * Noise.At(i, 1)) * every;
+            if (age < 0 || age > Rise + Burst) continue;
+            double x = 0.12 + 0.78 * Noise.At(i, 2), top = 0.12 + 0.4 * Noise.At(i, 3);
+            // The rocket's own light, which dies away softly while the burst opens.
+            if (age < Rise + 0.6)
+            {
+                double up = Math.Min(1, age / Rise), y = Ground + (top - Ground) * (1 - Math.Pow(1 - up, 1.3));
+                double dx = p.X - x, dy = p.Y - y;
+                Add(Rocket, 0.7 * Math.Exp(-(dx * dx + dy * dy) / 0.012) * Math.Min(1, up * 3) * Math.Min(1, (Rise + 0.6 - age) / 0.6));
+            }
+            if (age < Rise) continue;
+            age -= Rise;
+            var shell = Shells[(int)(Noise.At(i, 4) * Shells.Length) % Shells.Length];
+            double d = Math.Sqrt((p.X - x) * (p.X - x) + (p.Y - top) * (p.Y - top));
+            double radius = 0.45 * (1 - Math.Exp(-1.6 * age)), off = (d - radius) / 0.13;
+            double open = Smooth(age / 0.7), left = 1 - age / Burst;
+            double fade = open * left * left;
+            // The ring itself, and the glow it leaves behind inside.
+            Add(shell, fade * (Math.Exp(-off * off) + 0.45 * Smooth(Math.Max(0, (radius - d) / 0.2))));
+            Add(new Rgb(255, 230, 200), 0.8 * open * Math.Exp(-age * 2.5) * Math.Exp(-d * d / 0.02));
+        }
+        static double Smooth(double x) => x >= 1 ? 1 : x * x * (3 - 2 * x);
+        // Keep the colour when bursts overlap, instead of turning white.
+        double over = Math.Max(1, Math.Max(r, Math.Max(g, b)) / 255);
+        return new Rgb((byte)(r / over), (byte)(g / over), (byte)(b / over));
+    }
+}
+
+/// <summary>Random-looking numbers from 0 to 1 that are the same every time for the same input.</summary>
+internal static class Noise
+{
+    public static double At(int a, int b)
+    {
+        unchecked
+        {
+            uint h = (uint)a * 374761393u + (uint)b * 668265263u + 1274126177u;
+            h = (h ^ (h >> 13)) * 1274126177u;
+            h = (h ^ (h >> 16)) * 2246822519u;
+            return (h ^ (h >> 13)) / 4294967296.0;
+        }
     }
 }
 

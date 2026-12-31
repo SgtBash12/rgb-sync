@@ -230,6 +230,40 @@ public class EffectTests
     }
 
     [Fact]
+    public void ChristmasShowsRedAndGreenOnEveryFanAndOnTheMemory()
+    {
+        var e = EffectFactory.Create(new EffectSettings { Type = EffectType.Christmas, Speed = 0.05, Pulse = 0 });
+        var fan = LayoutBuilder.Expand(3, DefaultLayout.RingFromSlot(DefaultLayout.Slots[3], 0, 12)).Select(p => e.Evaluate(p, 7)).ToList();
+        Assert.Contains(fan, c => c.R > 200 && c.G < 30);
+        Assert.Contains(fan, c => c.G > 150 && c.R < 30);
+        // The two sticks are never the same colour.
+        Rgb Stick(int i) => e.Evaluate(new LedPoint(i, 0, 0.51 + 0.03 * i, 0.2, 0, "RAM", false), 0);
+        Assert.NotEqual(Stick(0), Stick(1));
+    }
+
+    [Fact]
+    public void FireworksBloomAndFadeWithoutFlashing()
+    {
+        var e = EffectFactory.Create(BuiltInProfiles.All["Fireworks"]);
+        var again = EffectFactory.Create(BuiltInProfiles.All["Fireworks"]);
+        var leds = DefaultLayout.Slots.SelectMany((s, i) => LayoutBuilder.Expand(0, DefaultLayout.RingFromSlot(s, i * 12, 12))).ToList();
+        var last = new int[leds.Count];
+        int step = 0, brightest = 0;
+        for (int f = 0; f < 1800; f++)
+            for (int i = 0; i < leds.Count; i++)
+            {
+                var c = e.Evaluate(leds[i], f / 30.0);
+                Assert.Equal(c, again.Evaluate(leds[i], f / 30.0));
+                int light = Math.Max(c.R, Math.Max(c.G, c.B));
+                if (f > 0) step = Math.Max(step, Math.Abs(light - last[i]));
+                last[i] = light;
+                brightest = Math.Max(brightest, light);
+            }
+        Assert.True(brightest > 200);
+        Assert.InRange(step, 1, 45); // from dark to full in no less than about a fifth of a second
+    }
+
+    [Fact]
     public void SpinLightsHeadBrightest()
     {
         var e = EffectFactory.Create(new EffectSettings { Type = EffectType.Spin, Colors = new() { "#FFFFFF" }, Speed = 1, TailLength = 0.5 });
