@@ -49,6 +49,16 @@ public sealed class AppSettings
     public double NightBrightness { get; set; } = 0.15;
     /// <summary>Lights fade out while Windows is locked (Win+L) and come back on unlock.</summary>
     public bool OffWhenLocked { get; set; } = true;
+    /// <summary>When the lights stay on while locked: don't dim them for being away either.</summary>
+    public bool FullWhenLocked { get; set; }
+
+    /// <summary>The choice on the Automation page. Stored as the two values above, so settings from 2.2.0 and older keep their meaning.</summary>
+    [JsonIgnore]
+    public LockedLights WhenLocked
+    {
+        get => OffWhenLocked ? LockedLights.Off : FullWhenLocked ? LockedLights.Full : LockedLights.DimWhenAway;
+        set => (OffWhenLocked, FullWhenLocked) = (value == LockedLights.Off, value == LockedLights.Full);
+    }
 
     /// <summary>Switch profile automatically while a program is in front.</summary>
     public List<AutoProfileRule> AutoProfiles { get; set; } = new()
@@ -472,3 +482,6 @@ public static class BuiltInProfiles
         },
     };
 }
+
+/// <summary>What the lights do while Windows is locked.</summary>
+public enum LockedLights { Off, DimWhenAway, Full }

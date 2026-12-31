@@ -342,6 +342,20 @@ public class EngineTests
 public class StoreTests
 {
     [Fact]
+    public void LockChoiceKeepsWhatOlderVersionsSaved()
+    {
+        static AppSettings Read(string json) => System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json, SettingsStore.Json)!;
+        Assert.Equal(LockedLights.Off, Read("{}").WhenLocked);
+        Assert.Equal(LockedLights.Off, Read("{\"OffWhenLocked\": true}").WhenLocked);
+        Assert.Equal(LockedLights.DimWhenAway, Read("{\"OffWhenLocked\": false}").WhenLocked);
+        foreach (var choice in Enum.GetValues<LockedLights>())
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(new AppSettings { WhenLocked = choice }, SettingsStore.Json);
+            Assert.Equal(choice, Read(json).WhenLocked);
+        }
+    }
+
+    [Fact]
     public void SettingsAndProfilesRoundTrip()
     {
         var dir = Path.Combine(Path.GetTempPath(), "rgbsync-test-" + Guid.NewGuid());

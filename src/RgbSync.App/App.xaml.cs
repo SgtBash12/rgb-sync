@@ -400,8 +400,8 @@ public partial class App : Application
         bool idle = Settings.IdleEnabled
                     && CurrentEffect.Type != EffectType.Screen
                     && IdleTime.Current >= TimeSpan.FromMinutes(Math.Max(1, Settings.IdleMinutes));
-        // "Keep running while locked" would be pointless if the lights dimmed after a few minutes. Lights that were already dim stay dim.
-        if (idle && _locked && !Settings.OffWhenLocked) return;
+        // Full brightness while locked: being away doesn't dim the lights then. Lights that were already dim stay dim.
+        if (idle && _locked && Settings.WhenLocked == LockedLights.Full) return;
         if (idle == _idle) return;
         _idle = idle;
         UpdateBrightnessFactor();

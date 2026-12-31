@@ -480,8 +480,11 @@
                                 </StackPanel>
                                 <c:ValueSlider x:Name="NightLevelSlider" Label="Night brightness" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1"
                                                Default="0.15" DisplayScale="100" Format="0" Unit="%"/>
-                                <CheckBox x:Name="LockBox" Content="Keep the lights running while the PC is locked (Win+L)" Click="Night_Changed" Margin="0,10,0,0"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="Off: the lights fade out when you lock the PC and come back when you unlock it. On: the profile carries on and isn't dimmed for being away, only by the night schedule. Hue lamps go back to how they were before Control Center either way."/>
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <TextBlock Text="While the PC is locked" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <ComboBox x:Name="LockBox" Width="330" MinHeight="32" SelectionChanged="Lock_Changed" AutomationProperties.Name="While the PC is locked"/>
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Night dimming still applies. Hue lamps that follow the case always go back to how they were before Control Center while the PC is locked, and when it shuts down."/>
                             </StackPanel>
                         </Border>
 
