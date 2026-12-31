@@ -571,7 +571,7 @@ public partial class App : Application
         var iconStream = GetResourceStream(new Uri("pack://application:,,,/Assets/RgbSync.ico")).Stream;
         _tray = new Forms.NotifyIcon
         {
-            Icon = new System.Drawing.Icon(iconStream),
+            Icon = new System.Drawing.Icon(iconStream, Forms.SystemInformation.SmallIconSize),
             Text = "Control Center",
             ContextMenuStrip = menu,
             Visible = true,
