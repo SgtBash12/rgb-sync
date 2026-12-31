@@ -218,9 +218,9 @@ public partial class MainWindow : Window
     {
         var engine = _app.Engine;
         bool connected = engine.IsConnected;
-        StatusText.Text = _finder != null ? "Finding fans" : engine.Paused ? "Paused" : connected ? "Lights connected" : engine.Status.StartsWith("Connecting", StringComparison.Ordinal) ? "Connecting" : "No OpenRGB";
+        StatusText.Text = _finder != null ? "Finding fans" : engine.Paused ? "Lights paused" : connected ? "Lights connected" : engine.Status.StartsWith("Connecting", StringComparison.Ordinal) ? "Connecting" : "No OpenRGB";
         StatusText.ToolTip = connected ? $"Connected to OpenRGB, {engine.Devices.Count} devices" : engine.Status;
-        StatusDot.Fill = (Brush)FindResource(connected ? "Good" : engine.Status.StartsWith("Connecting", StringComparison.Ordinal) ? "Warn" : "Bad");
+        StatusDot.Fill = (Brush)FindResource(connected ? (engine.Paused ? "Warn" : "Good") : engine.Status.StartsWith("Connecting", StringComparison.Ordinal) ? "Warn" : "Bad");
         FixButton.Visibility = Show(!connected);
         FixButton.Content = File.Exists(_app.Settings.OpenRgbPath) ? "Start OpenRGB" : "Find OpenRGB…";
         Step1Button.Content = FixButton.Content;

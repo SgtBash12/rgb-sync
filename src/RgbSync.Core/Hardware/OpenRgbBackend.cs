@@ -7,7 +7,7 @@ namespace RgbSync.Core.Hardware;
 /// <summary>Talks to OpenRGB's SDK server (OpenRGB must run with the SDK server enabled, default port 6742).</summary>
 public sealed class OpenRgbBackend(string host = "127.0.0.1", int port = 6742) : IRgbBackend
 {
-    private OpenRgbClient? _client;
+    private volatile OpenRgbClient? _client;
     private IReadOnlyList<RgbDevice> _devices = Array.Empty<RgbDevice>();
     private Device[] _raw = Array.Empty<Device>();
     private OrgbColor[] _buffer = Array.Empty<OrgbColor>();
@@ -21,15 +21,36 @@ public sealed class OpenRgbBackend(string host = "127.0.0.1", int port = 6742) :
     {
         Disconnect();
         var client = new OpenRgbClient(host, port, "Control Center", autoConnect: true, timeoutMs: 2000);
-        client.DeviceListUpdated += (_, _) => DevicesChanged?.Invoke(this, EventArgs.Empty);
         _client = client;
         Refresh();
     }
 
+    internal int NoAnswerMs { get; init; } = 15000;
+    private Task? _check;
+    private long _checkStarted;
+
     public void CheckAlive()
     {
         var client = _client ?? throw new InvalidOperationException("Not connected to OpenRGB.");
-        client.GetControllerCount();
+        if (_check is { IsCompleted: false })
+        {
+            if (Environment.TickCount64 - _checkStarted > NoAnswerMs) throw new TimeoutException("OpenRGB doesn't answer.");
+            return;
+        }
+        if (_check is { IsFaulted: true } failed)
+        {
+            _check = null;
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failed.Exception!.InnerException!);
+        }
+        // The answer can take a while when OpenRGB is busy with the lights, and the library waits for it without a limit.
+        // Waiting here would freeze the lights each time, so the next check looks at the answer instead.
+        _checkStarted = Environment.TickCount64;
+        _check = Task.Run(() =>
+        {
+            int count = client.GetControllerCount();
+            // The library never raises its own event for a changed device list, so the count tells.
+            if (ReferenceEquals(client, _client) && count != _raw.Length) DevicesChanged?.Invoke(this, EventArgs.Empty);
+        });
     }
 
     public void Refresh()
@@ -41,8 +62,10 @@ public sealed class OpenRgbBackend(string host = "127.0.0.1", int port = 6742) :
 
     public void Disconnect()
     {
-        try { _client?.Dispose(); } catch { /* already gone */ }
+        var old = _client;
         _client = null;
+        _check = null;
+        try { old?.Dispose(); } catch { /* already gone */ }
     }
 
     public IReadOnlyList<RgbDevice> GetDevices() => _devices;
