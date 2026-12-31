@@ -153,7 +153,10 @@ public sealed class OverviewPage : Grid
         {
             bool show = p.Effect == effect;
             if (show) p.Image.Source ??= Load(p.File);
-            p.Image.BeginAnimation(OpacityProperty, new DoubleAnimation(show ? 1 : 0, fade));
+            var change = new DoubleAnimation(show ? 1 : 0, fade);
+            // An unpacked picture takes about 10 MB of memory, so only the one in view is kept.
+            if (!show) change.Completed += (_, _) => { if (_shown != p.Effect) p.Image.Source = null; };
+            p.Image.BeginAnimation(OpacityProperty, change);
         }
     }
 
