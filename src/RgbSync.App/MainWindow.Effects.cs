@@ -40,7 +40,7 @@ public partial class MainWindow
         new(EffectType.Rainbow, "Rainbow", Grad("#EF4444", "#F59E0B", "#84CC16", "#06B6D4", "#6366F1", "#EC4899"), "One rainbow sweeping across the whole case, so each part is mostly one colour."),
         new(EffectType.RainbowFans, "Rainbow fans", Grad("#EF4444", "#FACC15", "#22C55E", "#06B6D4", "#6366F1", "#EF4444"), "A small rainbow turns around the hub of every fan and the pump, and pulses slowly. The other parts drift through the same colours."),
         new(EffectType.Christmas, "Christmas", Grad("#DC2626", "#FDBA74", "#15803D", "#FDBA74", "#DC2626"), "Red, warm white and green turn slowly around every fan, and single lights twinkle."),
-        new(EffectType.Fireworks, "Fireworks", Grad("#020617", "#F59E0B", "#020617", "#DB2777", "#020617", "#2563EB"), "Rockets rise from the bottom of the case and open into soft bursts of colour."),
+        new(EffectType.Fireworks, "Fireworks", Grad("#020617", "#FF0000", "#020617", "#00FF14", "#020617", "#8C00FF", "#020617", "#FF0082"), "Rockets rise from the bottom of the case and open into soft bursts of bold colour."),
         new(EffectType.Breathing, "Breathing", Grad("#111827", "#8B5CF6", "#111827"), "Everything fades in and out together, a new colour each breath."),
         new(EffectType.ColorCycle, "Colour cycle", Grad("#F97316", "#EC4899", "#8B5CF6"), "The whole case fades through your colours in sync."),
         new(EffectType.Spin, "Spinning fans", Grad("#111827", "#F8FAFC", "#38BDF8", "#111827"), "A comet spins around every fan and the pump, on top of a slow colour wave."),

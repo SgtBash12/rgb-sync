@@ -162,15 +162,23 @@ public sealed class ChristmasEffect(double speed, double twinkle) : IEffect
 public sealed class FireworksEffect(double speed) : IEffect
 {
     private const double Rise = 1.8, Burst = 4, Ground = 1.12;
-    private static readonly Rgb Night = new(1, 5, 40), Rocket = new(255, 140, 40);
+    private static readonly Rgb Night = new(1, 5, 40), Rocket = new(255, 110, 0);
+    // Fully saturated, one after the other so that every colour gets its turn; red and green come twice.
+    private static readonly Rgb Red = new(255, 0, 0), Green = new(0, 255, 20);
     private static readonly Rgb[] Shells =
-        { new(255, 142, 29), new(255, 20, 20), new(30, 230, 60), new(40, 90, 255), new(255, 25, 153), new(255, 220, 180), new(0, 210, 230) };
+        { Red, new(0, 50, 255), Green, new(255, 0, 130), new(0, 210, 255), Red, new(140, 0, 255), Green, new(255, 130, 0) };
 
     public Rgb Evaluate(in LedPoint p, double t)
     {
         double every = 1 / Math.Clamp(speed, 0.02, 3);
-        double r = Night.R, g = Night.G, b = Night.B;
-        void Add(Rgb c, double light) { r += c.R * light; g += c.G * light; b += c.B * light; }
+        double r = 0, g = 0, b = 0, weights = 0, dark = 1;
+        // The strongest light decides the colour, so bursts that overlap stay bold instead of mixing to yellow or white.
+        void Add(Rgb c, double light)
+        {
+            double w = light * light * light;
+            r += c.R * w; g += c.G * w; b += c.B * w; weights += w;
+            dark *= 1 - Math.Min(1, light);
+        }
         // Start with a rocket already on its way, so the case isn't dark at first.
         for (int i = (int)Math.Floor((t - Rise - Burst) / every) - 1; i * every <= t; i++)
         {
@@ -186,19 +194,19 @@ public sealed class FireworksEffect(double speed) : IEffect
             }
             if (age < Rise) continue;
             age -= Rise;
-            var shell = Shells[(int)(Noise.At(i, 4) * Shells.Length) % Shells.Length];
+            var shell = Shells[(i % Shells.Length + Shells.Length) % Shells.Length];
             double d = Math.Sqrt((p.X - x) * (p.X - x) + (p.Y - top) * (p.Y - top));
             double radius = 0.45 * (1 - Math.Exp(-1.6 * age)), off = (d - radius) / 0.13;
             double open = Smooth(age / 0.7), left = 1 - age / Burst;
             double fade = open * left * left;
             // The ring itself, and the glow it leaves behind inside.
             Add(shell, fade * (Math.Exp(-off * off) + 0.45 * Smooth(Math.Max(0, (radius - d) / 0.2))));
-            Add(new Rgb(255, 230, 200), 0.8 * open * Math.Exp(-age * 2.5) * Math.Exp(-d * d / 0.02));
+            Add(shell, 0.6 * open * Math.Exp(-age * 2.5) * Math.Exp(-d * d / 0.02));
         }
         static double Smooth(double x) => x >= 1 ? 1 : x * x * (3 - 2 * x);
-        // Keep the colour when bursts overlap, instead of turning white.
-        double over = Math.Max(1, Math.Max(r, Math.Max(g, b)) / 255);
-        return new Rgb((byte)(r / over), (byte)(g / over), (byte)(b / over));
+        if (weights < 1e-12) return Night;
+        byte Mix(double sum, byte night) => (byte)(sum / weights * (1 - dark) + night * dark);
+        return new Rgb(Mix(r, Night.R), Mix(g, Night.G), Mix(b, Night.B));
     }
 }
 

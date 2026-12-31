@@ -258,6 +258,8 @@ public class EffectTests
                 if (f > 0) step = Math.Max(step, Math.Abs(light - last[i]));
                 last[i] = light;
                 brightest = Math.Max(brightest, light);
+                // Bold colours only: overlapping bursts must not wash out to white.
+                if (light > 120) Assert.True(Math.Min(c.R, Math.Min(c.G, c.B)) < light * 0.45, $"{c} is pale");
             }
         Assert.True(brightest > 200);
         Assert.InRange(step, 1, 45); // from dark to full in no less than about a fifth of a second
