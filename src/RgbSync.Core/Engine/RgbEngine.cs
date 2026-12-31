@@ -319,6 +319,17 @@ public sealed class RgbEngine : IDisposable
         }
     }
 
+    /// <summary>Sets the hardware up again, in case it wasn't ready yet the last time.</summary>
+    public void SetUpAgain()
+    {
+        lock (_lock)
+        {
+            _lastSent.Clear();
+            _prepared.Clear();
+            _needsRebuild = _afresh = true;
+        }
+    }
+
     public bool Blanked
     {
         get { lock (_lock) return _blanked; }

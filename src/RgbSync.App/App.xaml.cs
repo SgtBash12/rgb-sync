@@ -161,7 +161,13 @@ public partial class App : Application
         SystemEvents.PowerModeChanged += (_, args) =>
         {
             if (args.Mode == PowerModes.Suspend) { Engine.Blank(); MonitorSleeping(true); }
-            else if (args.Mode == PowerModes.Resume) { Engine.Unblank(); MonitorSleeping(false); }
+            else if (args.Mode == PowerModes.Resume)
+            {
+                Engine.Unblank();
+                MonitorSleeping(false);
+                // Right after waking up the board's lighting chip may still miss what it's told, and then it plays its own effect.
+                _ = System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(10)).ContinueWith(_ => Engine.SetUpAgain(), System.Threading.Tasks.TaskScheduler.Default);
+            }
         };
         SystemEvents.SessionSwitch += (_, args) => Dispatcher.BeginInvoke(() =>
         {

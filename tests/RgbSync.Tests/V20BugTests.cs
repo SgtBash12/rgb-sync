@@ -74,6 +74,8 @@ public class V20BugTests
         engine.Paused = true;
         engine.Paused = false;
         Assert.True(await Eventually(() => backend.Afresh == 3 * devices));
+        engine.SetUpAgain();
+        Assert.True(await Eventually(() => backend.Afresh == 4 * devices));
         engine.Stop(false);
     }
 
