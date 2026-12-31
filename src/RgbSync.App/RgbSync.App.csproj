@@ -24,6 +24,7 @@
     <Resource Include="Assets\RgbSync.ico" />
     <Resource Include="Assets\pc.jpg" />
     <Resource Include="Assets\pc-rainbow.jpg" />
+    <Resource Include="Assets\pc-rainbow-fans.jpg" />
     <Resource Include="..\..\extras\blender\rgbsync_render_alert.py" Link="Assets\rgbsync_render_alert.py" />
   </ItemGroup>
 </Project>

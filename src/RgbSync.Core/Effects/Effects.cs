@@ -30,6 +30,7 @@ public static class EffectFactory
             EffectType.Breathing => new BreathingEffect(colors, s.Speed),
             EffectType.ColorCycle => new ColorCycleEffect(colors, s.Speed),
             EffectType.Spin => new SpinEffect(colors, s.Speed, s.TailLength, s.Direction, s.Scale),
+            EffectType.RainbowFans => new RainbowFansEffect(s.Speed, s.Pulse),
             EffectType.Keyframes => new KeyframeEffect(s.Keyframes, s.Direction, s.Scale, s.LoopBlend),
             EffectType.Screen => new ScreenEffect(inputs.Screen, s.ScreenMode, s.Smoothing, s.Saturation),
             EffectType.Monitor => new MonitorEffect(inputs.Metrics, s.Metric, s.MetricMin, s.MetricMax,
@@ -113,6 +114,22 @@ public sealed class SpinEffect(IReadOnlyList<Rgb> colors, double speed, double t
         double len = Math.Clamp(tail, 0.05, 1);
         double level = behind < len ? 1 - behind / len : 0;
         return baseColor.Scale(0.08 + 0.92 * level);
+    }
+}
+
+/// <summary>
+/// Every fan and the pump carry a whole rainbow that turns around the hub, and the case pulses once per turn. Parts
+/// without a ring are one colour each, from a rainbow that drifts across the case slowly enough to stay calm.
+/// </summary>
+public sealed class RainbowFansEffect(double speed, double pulse) : IEffect
+{
+    public Rgb Evaluate(in LedPoint p, double t)
+    {
+        double hue = p.IsRing ? p.Angle - t * speed : EffectFactory.Project(p, 180) - t * speed * 0.25;
+        double light = 0.5 + 0.5 * Math.Cos(t * speed * 2 * Math.PI);
+        // Squared like Breathing, so it looks even to the eye.
+        double level = 1 - Math.Clamp(pulse, 0, 0.95) * (1 - light * light);
+        return Rgb.FromHsv(hue, 1, 1).Scale(level);
     }
 }
 

@@ -215,6 +215,8 @@
                                            Help="Which way the colours travel. 0° moves towards the front of the case, 90° downwards."/>
                             <c:ValueSlider x:Name="TailSlider" Label="Tail length" Minimum="0.05" Maximum="1" SmallChange="0.01" LargeChange="0.1" Default="0.35"
                                            DisplayScale="100" Format="0" Unit="% of the ring" Help="How long the spinning comet's tail is."/>
+                            <c:ValueSlider x:Name="PulseSlider" Label="Pulse" Minimum="0" Maximum="0.95" SmallChange="0.01" LargeChange="0.1" Default="0.5"
+                                           DisplayScale="100" Format="0" Unit="%" Help="How far the light dims in each pulse, once per turn. 0% keeps it steady."/>
 
                             <StackPanel x:Name="KeyframePanel">
                                 <TextBlock Text="Pattern keyframes" Style="{StaticResource Heading}"/>

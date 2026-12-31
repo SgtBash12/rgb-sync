@@ -14,6 +14,8 @@ public enum EffectType
     Screen,
     /// <summary>Colour follows GPU temperature, GPU load or CPU load.</summary>
     Monitor,
+    /// <summary>A small rainbow turns around the hub of every fan and pulses.</summary>
+    RainbowFans,
 }
 
 /// <summary>Groups of parts that can each have their own effect.</summary>
@@ -56,6 +58,8 @@ public sealed class EffectSettings
     public double Direction { get; set; } = 180;
     /// <summary>Spin: length of the lit tail as a fraction of the ring.</summary>
     public double TailLength { get; set; } = 0.5;
+    /// <summary>RainbowFans: how far the light dims in each pulse. 0 = steady, 1 = almost dark.</summary>
+    public double Pulse { get; set; } = 0.5;
     /// <summary>Keyframes for the Keyframes effect; looped. The last frame blends back into the first over <see cref="LoopBlend"/> seconds.</summary>
     public List<Keyframe> Keyframes { get; set; } = new();
     public double LoopBlend { get; set; } = 1.0;
@@ -95,6 +99,7 @@ public sealed class EffectSettings
         Scale = Scale,
         Direction = Direction,
         TailLength = TailLength,
+        Pulse = Pulse,
         LoopBlend = LoopBlend,
         ScreenMode = ScreenMode,
         Smoothing = Smoothing,

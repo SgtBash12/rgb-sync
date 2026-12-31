@@ -37,7 +37,8 @@ public partial class MainWindow
         new(EffectType.Static, "Solid colour", Solid("#3B82F6"), "One colour on everything."),
         new(EffectType.Gradient, "Gradient", Grad("#22D3EE", "#3B82F6", "#A855F7"), "A still gradient across the case."),
         new(EffectType.Wave, "Wave", Grad("#0EA5E9", "#14B8A6", "#0EA5E9", "#14B8A6"), "Your colours flow across the whole case, from part to part."),
-        new(EffectType.Rainbow, "Rainbow", Grad("#EF4444", "#F59E0B", "#84CC16", "#06B6D4", "#6366F1", "#EC4899"), "A rainbow sweeping across the case."),
+        new(EffectType.Rainbow, "Rainbow", Grad("#EF4444", "#F59E0B", "#84CC16", "#06B6D4", "#6366F1", "#EC4899"), "One rainbow sweeping across the whole case, so each part is mostly one colour."),
+        new(EffectType.RainbowFans, "Rainbow fans", Grad("#EF4444", "#FACC15", "#22C55E", "#06B6D4", "#6366F1", "#EF4444"), "A small rainbow turns around the hub of every fan and the pump, and pulses slowly. The other parts drift through the same colours."),
         new(EffectType.Breathing, "Breathing", Grad("#111827", "#8B5CF6", "#111827"), "Everything fades in and out together, a new colour each breath."),
         new(EffectType.ColorCycle, "Colour cycle", Grad("#F97316", "#EC4899", "#8B5CF6"), "The whole case fades through your colours in sync."),
         new(EffectType.Spin, "Spinning fans", Grad("#111827", "#F8FAFC", "#38BDF8", "#111827"), "A comet spins around every fan and the pump, on top of a slow colour wave."),
@@ -66,7 +67,7 @@ public partial class MainWindow
 
     private IEnumerable<ValueSlider> EffectSliders => new[]
     {
-        SpeedSlider, ScaleSlider, DirectionSlider, TailSlider, LoopSlider, SmoothingSlider, SaturationSlider, MetricMinSlider, MetricMaxSlider,
+        SpeedSlider, ScaleSlider, DirectionSlider, TailSlider, PulseSlider, LoopSlider, SmoothingSlider, SaturationSlider, MetricMinSlider, MetricMaxSlider,
     };
 
     private void InitEffects()
@@ -269,6 +270,7 @@ public partial class MainWindow
         ScaleSlider.Value = s.Scale;
         DirectionSlider.Value = s.Direction;
         TailSlider.Value = s.TailLength;
+        PulseSlider.Value = s.Pulse;
         LoopSlider.Value = s.LoopBlend;
         ScreenModeBox.SelectedItem = s.ScreenMode;
         SmoothingSlider.Value = s.Smoothing;
@@ -293,6 +295,7 @@ public partial class MainWindow
         Scale = Math.Round(ScaleSlider.Value, 3),
         Direction = Math.Round(DirectionSlider.Value),
         TailLength = Math.Round(TailSlider.Value, 3),
+        Pulse = Math.Round(PulseSlider.Value, 3),
         LoopBlend = Math.Round(LoopSlider.Value, 2),
         ScreenMode = ScreenModeBox.SelectedItem is ScreenMode sm ? sm : ScreenMode.Map,
         Smoothing = Math.Round(SmoothingSlider.Value, 2),
@@ -337,16 +340,17 @@ public partial class MainWindow
     {
         var t = s.Type;
         TypeHelp.Text = Tiles.FirstOrDefault(x => x.Type == t)?.Help ?? "";
-        ColorsPanel.Visibility = Show(t is not (EffectType.Rainbow or EffectType.Keyframes or EffectType.Screen));
+        ColorsPanel.Visibility = Show(t is not (EffectType.Rainbow or EffectType.RainbowFans or EffectType.Keyframes or EffectType.Screen));
         ScreenPanel.Visibility = Show(t == EffectType.Screen);
         MonitorPanel.Visibility = Show(t == EffectType.Monitor);
-        SpeedSlider.Visibility = Show(t is EffectType.Wave or EffectType.Rainbow or EffectType.Breathing or EffectType.ColorCycle or EffectType.Spin);
+        SpeedSlider.Visibility = Show(t is EffectType.RainbowFans or EffectType.Wave or EffectType.Rainbow or EffectType.Breathing or EffectType.ColorCycle or EffectType.Spin);
         ScaleSlider.Visibility = Show(t is EffectType.Gradient or EffectType.Wave or EffectType.Rainbow or EffectType.Spin or EffectType.Keyframes);
         DirectionSlider.Visibility = Show(t is EffectType.Gradient or EffectType.Wave or EffectType.Rainbow or EffectType.Spin or EffectType.Keyframes);
         TailSlider.Visibility = Show(t == EffectType.Spin);
+        PulseSlider.Visibility = Show(t == EffectType.RainbowFans);
         KeyframePanel.Visibility = Show(t == EffectType.Keyframes);
 
-        SpeedSlider.Unit = t == EffectType.Spin ? " turns/s" : " cycles/s";
+        SpeedSlider.Unit = t is EffectType.Spin or EffectType.RainbowFans ? " turns/s" : " cycles/s";
         SpeedSlider.Refresh();
         string unit = s.Metric.IsTemperature() ? " °C" : " %";
         MetricMinSlider.Unit = unit;

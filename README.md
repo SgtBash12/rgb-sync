@@ -27,7 +27,7 @@ the fans on your own curves. That is off until you turn it on; until then the BI
 
 ### Lighting
 
-- **Effects:** static, gradient, wave, rainbow, breathing, colour cycle, fan spin, and your own keyframe patterns.
+- **Effects:** static, gradient, wave, rainbow, a small rainbow in every fan, breathing, colour cycle, fan spin, and your own keyframe patterns.
 - **Live preview** of the whole case while you edit.
 - **Profiles** you can save, switch from the tray, and import or export as `.rgbprofile.json` files. Switching
   blends the old profile into the new one over 4 seconds (adjustable under Settings → Transitions).
