@@ -120,14 +120,17 @@ public sealed class MonitorHub : IMetricSource, IDisposable
     {
         if (check.LoadWanted) _load.Start(); else _load.Stop();
         if (check.Running) return;
+        Exception? disk = null;
         if (check.Result is { } result)
         {
-            Cooling.Add(result);
+            // The result counts even when the disk is full. Whoever waits for the end of the check has to hear about it.
+            Write(() => Cooling.Add(result), ref disk);
             if (Settings.CoolingAlerts && Cooling.NeedsCleaning)
                 Alert?.Invoke(new HealthAlert("cooling", AlertKind.Cooling, $"Cooling is {Cooling.WarmerThanNew:0.0} °C warmer than when new, time to clean",
                     "Dust is the usual cause. Clean the filters, then run the check again.", result.TimeUtc));
         }
         CheckEnded?.Invoke(check);
+        if (disk != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(disk);
     }
 
     public void Dispose()
@@ -135,8 +138,10 @@ public sealed class MonitorHub : IMetricSource, IDisposable
         lock (_lock)
         {
             _load.Dispose();
-            try { History.Flush(); } catch (IOException) { }
-            try { Crashes.EndClean(); } catch (IOException) { }
+            // Nothing can be done about a full or protected disk here, and closing has to go on.
+            Exception? disk = null;
+            Write(History.Flush, ref disk);
+            Write(Crashes.EndClean, ref disk);
         }
     }
 }

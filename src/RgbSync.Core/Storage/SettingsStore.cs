@@ -258,6 +258,7 @@ public sealed class SettingsStore
             File.Copy(f, Path.Combine(dir, "profiles", Path.GetFileName(f)), overwrite: true);
         var marker = Path.Combine(Folder, "builtins.txt");
         if (File.Exists(marker)) File.Copy(marker, Path.Combine(dir, "builtins.txt"), overwrite: true);
+        if (File.Exists(DraftsPath)) File.Copy(DraftsPath, Path.Combine(dir, "unsaved.json"), overwrite: true);
 
         foreach (var old in ListBackups().Skip(keep))
         {
@@ -277,16 +278,26 @@ public sealed class SettingsStore
     {
         var settings = Path.Combine(backupFolder, "settings.json");
         if (!File.Exists(settings)) throw new FileNotFoundException("This backup has no settings file.", settings);
+        // Read the whole backup first: when it's damaged, the profiles in use have to stay.
+        var text = File.ReadAllText(settings);
+        var profiles = Directory.GetFiles(Path.Combine(backupFolder, "profiles"), "*.json").Select(f => (Name: Path.GetFileName(f), Text: File.ReadAllText(f))).ToList();
         foreach (var f in Directory.GetFiles(ProfilesFolder, "*.json")) File.Delete(f);
-        foreach (var f in Directory.GetFiles(Path.Combine(backupFolder, "profiles"), "*.json"))
-            File.Copy(f, Path.Combine(ProfilesFolder, Path.GetFileName(f)), overwrite: true);
+        foreach (var p in profiles) WriteAtomic(Path.Combine(ProfilesFolder, p.Name), p.Text);
+        // Today's unsaved changes would hide the restored profiles, so they make way for those in the backup, if it has any.
+        var drafts = Path.Combine(backupFolder, "unsaved.json");
+        if (File.Exists(drafts)) File.Copy(drafts, DraftsPath, overwrite: true);
+        else if (File.Exists(DraftsPath)) File.Delete(DraftsPath);
         var marker = Path.Combine(backupFolder, "builtins.txt");
         if (File.Exists(marker)) File.Copy(marker, Path.Combine(Folder, "builtins.txt"), overwrite: true);
         _written.Clear();
-        WriteAtomic(SettingsPath, File.ReadAllText(settings));
+        WriteAtomic(SettingsPath, text);
     }
 
-    public void SaveSettings(AppSettings settings) => WriteIfChanged(SettingsPath, JsonSerializer.Serialize(settings, Json));
+    public void SaveSettings(AppSettings settings) => WriteSettings(ToText(settings));
+
+    /// <summary>The settings as they go to the disk. Separate from writing, so locks don't have to wait for the disk.</summary>
+    public static string ToText(AppSettings settings) => JsonSerializer.Serialize(settings, Json);
+    public void WriteSettings(string text) => WriteIfChanged(SettingsPath, text);
 
     private readonly Dictionary<string, string> _written = new();
 
