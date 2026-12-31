@@ -98,8 +98,10 @@ the fans on your own curves. That is off until you turn it on; until then the BI
 1. **Remove or disable RGB Fusion** (Gigabyte Control Center can stay for drivers and BIOS updates).
    Two programs controlling the same lights makes them flicker.
 2. Put **OpenRGB 1.0** in `C:\Program Files\OpenRGB\`. In OpenRGB, open *SDK Server* and click *Start Server* (port 6742).
-3. Download `ControlCenter.exe` from the newest release on the repository's **Releases** page
+3. Download `ControlCenter-<version>.exe` from the newest release on the repository's **Releases** page
    and put it somewhere permanent, best `C:\Program Files\Control Center\`.
+   To update, exit the old version from its icon next to the clock and start the new file. Starting with Windows and
+   the Start menu then use the new one.
 4. Start Control Center. In **Settings**:
    - tick *Start Control Center when I sign in to Windows*,
    - browse to `OpenRGB.exe` and click *Start OpenRGB at sign-in* (one administrator prompt; OpenRGB needs
@@ -112,7 +114,8 @@ the fans on your own curves. That is off until you turn it on; until then the BI
 
 ## Making a release
 
-Publish a new release on GitHub from `main` (for example tag `v1.0.1`). GitHub Actions builds the app and attaches `ControlCenter.exe` to it.
+Publish a new release on GitHub from `main` (for example tag `v1.0.1`). GitHub Actions builds the app and attaches
+`ControlCenter-1.0.1.exe` to it. The version comes from the tag, which has to look like `v1.0.1`.
 
 ## Build from source
 
