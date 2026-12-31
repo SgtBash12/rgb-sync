@@ -44,6 +44,8 @@ public sealed class OverviewPage : Grid
         (EffectType.Wave, "pc-wave.jpg", Picture()), (EffectType.Breathing, "pc-breathing.jpg", Picture()),
         (EffectType.ColorCycle, "pc-colour-cycle.jpg", Picture()), (EffectType.Spin, "pc-spinning-fans.jpg", Picture()),
         (EffectType.Keyframes, "pc-custom-pattern.jpg", Picture()), (EffectType.Screen, "pc-screen-sync.jpg", Picture()),
+        (EffectType.Monitor, "pc-temperature.jpg", Picture()),
+        (EffectType.Gold, "pc-gold.jpg", Picture()),
     };
     private EffectType? _shown;
     private readonly Chip _cpu, _gpu;

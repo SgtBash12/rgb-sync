@@ -35,6 +35,8 @@
     <Resource Include="Assets\pc-spinning-fans.jpg" />
     <Resource Include="Assets\pc-custom-pattern.jpg" />
     <Resource Include="Assets\pc-screen-sync.jpg" />
+    <Resource Include="Assets\pc-temperature.jpg" />
+    <Resource Include="Assets\pc-gold.jpg" />
     <Resource Include="..\..\extras\blender\rgbsync_render_alert.py" Link="Assets\rgbsync_render_alert.py" />
   </ItemGroup>
 </Project>
