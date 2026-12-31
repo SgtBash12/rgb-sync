@@ -126,7 +126,7 @@ public class HueTests
             Lamps = { new HueLamp { Id = "3", Name = "TV left", X = -0.03 }, new HueLamp { Id = "4", Name = "TV right", Enabled = false } },
         };
         var bridge = new FakeBridge();
-        var sync = new HueSync(engine, new HueClient(new HttpClient(bridge), "h", "abc"), () => settings);
+        var sync = new HueSync(engine, new HueClient(new HttpClient(bridge), "192.168.1.2", "abc"), () => settings);
         sync.UpdatePoints();
         engine.Render(0);
         Assert.Single(engine.ExtraColors());

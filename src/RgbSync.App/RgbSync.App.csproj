@@ -1,20 +1,30 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>RgbSync</AssemblyName>
+    <AssemblyName>ControlCenter</AssemblyName>
+    <AssemblyTitle>Control Center</AssemblyTitle>
+    <Product>Control Center</Product>
     <RootNamespace>RgbSync.App</RootNamespace>
     <ApplicationIcon>Assets\RgbSync.ico</ApplicationIcon>
-    <Version>1.5.0</Version>
+    <Version>2.1.1</Version>
+    <StartupObject>RgbSync.App.Program</StartupObject>
   </PropertyGroup>
+  <!-- The sensor helper travels inside ControlCenter.exe. Build it first and pass its path: -p:HelperExe=... -->
+  <ItemGroup Condition="'$(HelperExe)' != ''">
+    <EmbeddedResource Include="$(HelperExe)" LogicalName="RgbSync.Sensors.exe" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\RgbSync.Core\RgbSync.Core.csproj" />
     <Resource Include="Assets\RgbSync.ico" />
+    <Resource Include="Assets\pc.jpg" />
+    <Resource Include="Assets\pc-rainbow.jpg" />
+    <Resource Include="Assets\pc-rainbow-fans.jpg" />
     <Resource Include="..\..\extras\blender\rgbsync_render_alert.py" Link="Assets\rgbsync_render_alert.py" />
   </ItemGroup>
 </Project>

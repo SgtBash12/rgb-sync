@@ -26,7 +26,7 @@ public sealed class ScreenCapture : IScreenSource, IDisposable
     {
         if (_running) return;
         _running = true;
-        _thread = new Thread(Loop) { IsBackground = true, Name = "RgbSync screen capture", Priority = ThreadPriority.BelowNormal };
+        _thread = new Thread(Loop) { IsBackground = true, Name = "Control Center screen capture", Priority = ThreadPriority.BelowNormal };
         _thread.Start();
     }
 

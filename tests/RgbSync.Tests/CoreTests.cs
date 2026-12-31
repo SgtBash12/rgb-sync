@@ -194,6 +194,42 @@ public class EffectTests
     }
 
     [Fact]
+    public void RainbowFansTurnAndPulseAroundEveryHub()
+    {
+        var fan = DefaultLayout.RingFromSlot(DefaultLayout.FindSlot("Rear fan (140 mm)")!, 0, 12);
+        var leds = LayoutBuilder.Expand(0, fan).ToList();
+        var e = EffectFactory.Create(new EffectSettings { Type = EffectType.RainbowFans, Speed = 0.25, Pulse = 0.5 });
+        Assert.Equal(12, leds.Select(p => e.Evaluate(p, 0)).Distinct().Count());
+        // A quarter of a turn later the colours moved three LEDs along, and the light is dimmer.
+        static double Hue(Rgb c) => System.Drawing.Color.FromArgb(c.R, c.G, c.B).GetHue();
+        static int Light(Rgb c) => Math.Max(c.R, Math.Max(c.G, c.B));
+        Assert.Equal(Hue(e.Evaluate(leds[2], 0)), Hue(e.Evaluate(leds[5], 1)), 1.5);
+        Assert.Equal(255, Light(e.Evaluate(leds[0], 0)));
+        Assert.InRange(Light(e.Evaluate(leds[0], 2)), 126, 129);
+        // Memory has no ring: the whole stick is one colour.
+        var ram = LayoutBuilder.Expand(1, DefaultLayout.Line("RAM", 0, 6, 0.51, 0.12, 0.51, 0.36)).Select(p => e.Evaluate(p, 3)).Distinct();
+        Assert.Single(ram);
+        // Steady when the pulse is off.
+        var steady = EffectFactory.Create(new EffectSettings { Type = EffectType.RainbowFans, Speed = 0.25, Pulse = 0 });
+        Assert.Equal(255, Light(steady.Evaluate(leds[0], 2)));
+    }
+
+    [Fact]
+    public void RainbowSweepGoesOnceAcrossTheCase()
+    {
+        var e = EffectFactory.Create(BuiltInProfiles.All["Rainbow sweep"]);
+        double Hue(string slot)
+        {
+            var s = DefaultLayout.FindSlot(slot)!;
+            var c = e.Evaluate(new LedPoint(0, 0, s.X, s.Y, 0, "", true), 0);
+            return System.Drawing.Color.FromArgb(c.R, c.G, c.B).GetHue();
+        }
+        Assert.InRange(Hue("Rear fan (140 mm)"), 280, 330);
+        Assert.InRange(Hue("Pump head"), 210, 250);
+        Assert.InRange(Hue("Front fan 2 (middle)"), 0, 30);
+    }
+
+    [Fact]
     public void SpinLightsHeadBrightest()
     {
         var e = EffectFactory.Create(new EffectSettings { Type = EffectType.Spin, Colors = new() { "#FFFFFF" }, Speed = 1, TailLength = 0.5 });

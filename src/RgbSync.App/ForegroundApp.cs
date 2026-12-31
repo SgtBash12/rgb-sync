@@ -6,7 +6,10 @@ namespace RgbSync.App;
 
 public static class ForegroundApp
 {
-    /// <summary>Process name (without .exe) of the window in front, or null.</summary>
+    /// <summary>
+    /// Process name (without .exe) of the window in front, or null. Control Center itself is always "ControlCenter",
+    /// because its file has the version in its name.
+    /// </summary>
     public static string? Current()
     {
         try
@@ -15,6 +18,7 @@ public static class ForegroundApp
             if (hwnd == IntPtr.Zero) return null;
             GetWindowThreadProcessId(hwnd, out uint pid);
             if (pid == 0) return null;
+            if (pid == Environment.ProcessId) return "ControlCenter";
             using var p = Process.GetProcessById((int)pid);
             return p.ProcessName;
         }

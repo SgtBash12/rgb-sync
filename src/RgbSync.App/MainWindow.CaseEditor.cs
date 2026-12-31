@@ -10,7 +10,7 @@ using RgbSync.Core.Model;
 
 namespace RgbSync.App;
 
-/// <summary>"Your case": pick a case type and edit the places where fans can sit, so RgbSync fits any build.</summary>
+/// <summary>"Your case": pick a case type and edit the places where fans can sit, so Control Center fits any build.</summary>
 public partial class MainWindow
 {
     private static readonly int[] PlaceSizes = { 60, 80, 92, 120, 140, 200 };
@@ -49,7 +49,7 @@ public partial class MainWindow
         if (MessageBox.Show(this,
                 $"Use \"{name}\"?\n\nThe places in the picture are replaced. Fans you already found stay lit where they are now. " +
                 "Run Find your fans again afterwards to put them in the new places.",
-                "RgbSync", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+                "Control Center", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         _placeUndo.Push(_app.Slots.ToList());
         PlacesUndoButton.IsEnabled = true;
         _app.Settings.CasePreset = name;

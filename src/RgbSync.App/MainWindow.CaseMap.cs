@@ -85,12 +85,12 @@ public partial class MainWindow
     {
         if (!_app.Engine.IsConnected)
         {
-            MessageBox.Show(this, "RgbSync isn't connected to OpenRGB yet. Use the button in the bar at the top to start OpenRGB, then try again.", "RgbSync");
+            MessageBox.Show(this, "Control Center isn't connected to OpenRGB yet. Use the button at the bottom left to start OpenRGB, then try again.", "Control Center");
             return;
         }
         if (!int.TryParse(PerFanBox.Text, out var perFan) || perFan < 1 || perFan > 64)
         {
-            MessageBox.Show(this, "LEDs per fan should be a number from 1 to 64. Arctic A-RGB fans have 12.", "RgbSync");
+            MessageBox.Show(this, "LEDs per fan should be a number from 1 to 64. Arctic A-RGB fans have 12.", "Control Center");
             PerFanBox.Focus();
             return;
         }
@@ -122,11 +122,11 @@ public partial class MainWindow
         if (_finder.HeaderCount == 0)
         {
             _finder = null;
-            MessageBox.Show(this, "OpenRGB doesn't show any ARGB headers on the motherboard. Check that OpenRGB lists the board's ARGB_V2 zones.", "RgbSync");
+            MessageBox.Show(this, "OpenRGB doesn't show any ARGB headers on the motherboard. Check that OpenRGB lists the board's ARGB_V2 zones.", "Control Center");
             return;
         }
         if (problems.Count > 0)
-            MessageBox.Show(this, "OpenRGB couldn't make room on some headers, so fans far down those chains may stay dark:\n\n" + string.Join("\n", problems), "RgbSync");
+            MessageBox.Show(this, "OpenRGB couldn't make room on some headers, so fans far down those chains may stay dark:\n\n" + string.Join("\n", problems), "Control Center");
 
         if (_editingPlaces) StopEditingPlaces();
         _selected = null;
@@ -410,7 +410,7 @@ public partial class MainWindow
 
     private void SaveFanMap_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new Microsoft.Win32.SaveFileDialog { FileName = "RgbSync fan map.txt", Filter = "Text file|*.txt" };
+        var dlg = new Microsoft.Win32.SaveFileDialog { FileName = "Control Center fan map.txt", Filter = "Text file|*.txt" };
         if (dlg.ShowDialog(this) != true) return;
         System.IO.File.WriteAllText(dlg.FileName, FanMapText());
         FanMapCopiedText.Text = "Saved to " + dlg.FileName;
@@ -423,10 +423,10 @@ public partial class MainWindow
             : GroupDeviceBox.SelectedItem as RgbDevice;
         if (dev is null)
         {
-            MessageBox.Show(this, "Select something on the map first, or pick a device under Advanced.", "RgbSync");
+            MessageBox.Show(this, "Select something on the map first, or pick a device under Advanced.", "Control Center");
             return;
         }
-        if (MessageBox.Show(this, $"Put everything on {dev.Name} back to the starting positions?", "RgbSync",
+        if (MessageBox.Show(this, $"Put everything on {dev.Name} back to the starting positions?", "Control Center",
                 MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         int ramIndex = _app.Engine.Devices.Where(d => d.Kind == RgbDeviceKind.Ram)
             .OrderBy(d => d.Location, StringComparer.Ordinal).ToList().FindIndex(d => d.Index == dev.Index);
@@ -742,8 +742,9 @@ public partial class MainWindow
             var c = frame.Colors[i];
             // Keep dark LEDs faintly visible so the layout is always readable.
             var shown = c == Rgb.Black ? Color.FromRgb(45, 47, 52) : Color.FromRgb(c.R, c.G, c.B);
-            if (_dots[i].Fill is SolidColorBrush b && b.Color == shown) continue;
-            _dots[i].Fill = new SolidColorBrush(shown);
+            // The brush is kept and only its colour changes: a new one per light and frame was thousands a second.
+            if (_dots[i].Fill is not SolidColorBrush { IsFrozen: false } b) _dots[i].Fill = new SolidColorBrush(shown);
+            else if (b.Color != shown) b.Color = shown;
         }
     }
 }

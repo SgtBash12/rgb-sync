@@ -181,7 +181,7 @@ public partial class MainWindow
         {
             double x = i / (double)(ThumbSteps - 1);
             // A strip across the case at mid height; as a ring too, so spinning comets travel along it.
-            var p = new LedPoint(0, i, x, 0.5, x, "", th.Tile.Type == EffectType.Spin);
+            var p = new LedPoint(0, i, x, 0.5, x, "", th.Tile.Type is EffectType.Spin or EffectType.RainbowFans);
             var c = th.Effect.Evaluate(p, t);
             th.Brush.GradientStops[i].Color = Color.FromRgb(c.R, c.G, c.B);
         }
@@ -214,8 +214,6 @@ public partial class MainWindow
     private void Favorite_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not string name || name == _app.Settings.ActiveProfile) return;
-        if (IsDirty && MessageBox.Show(this, $"Discard your unsaved changes to \"{_app.Settings.ActiveProfile}\"?", "RgbSync",
-                MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         _app.LoadProfile(name);
     }
 

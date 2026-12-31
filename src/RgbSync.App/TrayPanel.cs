@@ -20,12 +20,14 @@ public sealed class TrayPanel : Window
     private readonly ToggleButton _focus;
     private readonly ToggleButton _pause;
     private readonly TextBlock _status;
+    private readonly TextBlock _cpu, _gpu, _power;
+    private readonly CheckBox _overlay;
     private bool _refreshing;
 
     public TrayPanel(App app)
     {
         _app = app;
-        Title = "RgbSync";
+        Title = "Control Center";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
@@ -42,15 +44,31 @@ public sealed class TrayPanel : Window
         var root = new StackPanel { Margin = new Thickness(14) };
 
         var header = new DockPanel();
-        var open = new Button { Content = "Open RgbSync", MinWidth = 0, Margin = new Thickness(0) };
+        var open = new Button { Content = "Open Control Center", MinWidth = 0, Margin = new Thickness(0) };
         open.Click += (_, _) => { Close(); _app.ShowWindow(); };
         DockPanel.SetDock(open, Dock.Right);
         header.Children.Add(open);
-        header.Children.Add(new TextBlock { Text = "RgbSync", FontWeight = FontWeights.SemiBold, FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
+        header.Children.Add(new TextBlock { Text = "Control Center", FontWeight = FontWeights.SemiBold, FontSize = 16, VerticalAlignment = VerticalAlignment.Center });
         root.Children.Add(header);
 
         _status = new TextBlock { Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
         root.Children.Add(_status);
+
+        var tiles = new UniformGrid { Rows = 1, Margin = new Thickness(-4, 10, -4, 0) };
+        TextBlock Tile(string name)
+        {
+            var value = Ui.Text("–", 16, bold: true);
+            tiles.Children.Add(new Border
+            {
+                Background = Ui.Brush("Control"), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 6, 7), Margin = new Thickness(4, 0, 4, 0),
+                Child = Ui.Stack(Ui.Text(name, 12, "Muted"), value),
+            });
+            return value;
+        }
+        _cpu = Tile("CPU");
+        _gpu = Tile("Graphics");
+        _power = Tile("Power");
+        root.Children.Add(tiles);
 
         root.Children.Add(new TextBlock { Text = "Brightness", Style = (Style)FindResource("Label") });
         var bright = new DockPanel();
@@ -74,6 +92,9 @@ public sealed class TrayPanel : Window
         root.Children.Add(new TextBlock { Text = "Favourites", Style = (Style)FindResource("Label") });
         _favorites = new WrapPanel();
         root.Children.Add(_favorites);
+
+        _overlay = Ui.Switch("Show readings on the desktop", false, on => _app.SetOverlay(on));
+        root.Children.Add(Ui.Split(Ui.Text("Show readings on the desktop", 14), _overlay).Margin(0, 12));
 
         var toggles = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         _focus = new ToggleButton { Content = "Focus", Style = (Style)FindResource("BaseButton"), ToolTip = "Calm, still white everywhere (Ctrl+Alt+F)" };
@@ -102,8 +123,17 @@ public sealed class TrayPanel : Window
         _brightness.Focus();
     }
 
+    public void UpdateReadings(Core.Monitoring.Readings? r)
+    {
+        _cpu.Text = r?.CpuTemp is { } c ? $"{c:0} °C" : r?.CpuLoad is { } l ? $"{l:0}%" : "–";
+        _gpu.Text = Ui.Or(r?.GpuTemp, "0", " °C");
+        _power.Text = Ui.Or(r?.TotalPower, "0", " W");
+    }
+
     public void Refresh()
     {
+        UpdateReadings(_app.Monitor.Now);
+        _overlay.IsChecked = _app.Settings.OverlayEnabled;
         _refreshing = true;
         _brightness.Value = _app.Engine.Brightness;
         _brightnessText.Text = $"{_app.Engine.Brightness * 100:0}%";
@@ -119,7 +149,7 @@ public sealed class TrayPanel : Window
         {
             _favorites.Children.Add(new TextBlock
             {
-                Text = "Pin profiles with the ☆ next to the profile list in RgbSync, and they show up here.",
+                Text = "Pin profiles with the ☆ next to the profile list in Control Center, and they show up here.",
                 Foreground = (Brush)FindResource("Muted"),
                 TextWrapping = TextWrapping.Wrap,
                 Width = 280,

@@ -17,7 +17,7 @@ public sealed class Hotkeys : IDisposable
 
     public Hotkeys()
     {
-        _source = new HwndSource(new HwndSourceParameters("RgbSync hotkeys") { Width = 0, Height = 0, WindowStyle = 0 });
+        _source = new HwndSource(new HwndSourceParameters("Control Center hotkeys") { Width = 0, Height = 0, WindowStyle = 0 });
         _source.AddHook(WndProc);
     }
 

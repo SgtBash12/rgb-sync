@@ -6,7 +6,7 @@ namespace RgbSync.Core.Hue;
 public sealed record HueGroup(string Id, string Name, string Type, IReadOnlyList<string> LightIds);
 public sealed record HueLight(string Id, string Name, bool Reachable, bool HasColor);
 
-/// <summary>How a lamp was before RgbSync took it over, so it can be put back.</summary>
+/// <summary>How a lamp was before Control Center took it over, so it can be put back.</summary>
 public sealed record HueState(bool On, int Bri, string ColorMode, double[]? Xy, int? Ct);
 
 public sealed class HueLinkButtonException() : Exception("Press the round button on the Hue Bridge, then try again within 30 seconds.");
@@ -15,19 +15,31 @@ public sealed class HueLinkButtonException() : Exception("Press the round button
 public sealed class HueClient(HttpClient http, string bridgeIp, string username = "")
 {
     public string Username { get; private set; } = username;
-    private string Base => $"http://{bridgeIp}/api";
+    private string Base => IsBridgeAddress(bridgeIp) ? $"https://{bridgeIp}/api"
+        : throw new InvalidOperationException("The bridge's address has to be one from your own network, such as 192.168.1.20.");
+
+    /// <summary>
+    /// Only a plain IPv4 address in a home network. The bridge key must never go to the internet.
+    /// </summary>
+    public static bool IsBridgeAddress(string? text)
+    {
+        if (text is null || text.Count(c => c == '.') != 3 || !System.Net.IPAddress.TryParse(text, out var ip)
+            || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork || ip.ToString() != text) return false;
+        var b = ip.GetAddressBytes();
+        return b[0] == 10 || b[0] == 172 && b[1] is >= 16 and < 32 || b[0] == 192 && b[1] == 168 || b[0] == 169 && b[1] == 254;
+    }
 
     /// <summary>Asks Philips' discovery service for bridges on this network.</summary>
     public static async Task<IReadOnlyList<string>> DiscoverAsync(HttpClient http, CancellationToken ct = default)
     {
         var arr = await http.GetFromJsonAsync<JsonArray>("https://discovery.meethue.com/", ct) ?? new JsonArray();
-        return arr.Select(n => n?["internalipaddress"]?.GetValue<string>()).OfType<string>().ToList();
+        return arr.Select(n => n?["internalipaddress"]?.GetValue<string>()).OfType<string>().Where(IsBridgeAddress).ToList();
     }
 
     /// <summary>Pairs with the bridge. Throws <see cref="HueLinkButtonException"/> until its button has been pressed.</summary>
     public async Task<string> PairAsync(CancellationToken ct = default)
     {
-        var res = await http.PostAsJsonAsync(Base, new { devicetype = "rgbsync#pc" }, ct);
+        var res = await http.PostAsJsonAsync(Base, new { devicetype = "control_center#pc" }, ct);
         var arr = await res.Content.ReadFromJsonAsync<JsonArray>(cancellationToken: ct) ?? new JsonArray();
         var first = arr.FirstOrDefault();
         if (first?["success"]?["username"]?.GetValue<string>() is { } user)
@@ -116,7 +128,7 @@ public sealed class HueClient(HttpClient http, string bridgeIp, string username 
     {
         var node = await http.GetFromJsonAsync<JsonNode>($"{Base}/{Username}/{what}", ct);
         if (node is JsonArray arr && arr.FirstOrDefault()?["error"]?["description"]?.GetValue<string>() is { } err)
-            throw new InvalidOperationException("The bridge said: " + err + ". Pair RgbSync with the bridge again.");
+            throw new InvalidOperationException("The bridge said: " + err + ". Pair Control Center with the bridge again.");
         return node as JsonObject ?? new JsonObject();
     }
 }

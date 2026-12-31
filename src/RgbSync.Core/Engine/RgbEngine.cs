@@ -58,6 +58,10 @@ public sealed class RgbEngine : IDisposable
     private bool _paused;
     private bool _blanked;
     private bool _needsRebuild = true;
+    /// <summary>Devices already switched to direct control. Emptied when something else may have changed their mode.</summary>
+    private readonly HashSet<int> _prepared = new();
+    /// <summary>After connecting, sleep or a pause the hardware may not be in the state OpenRGB remembers.</summary>
+    private bool _afresh = true;
 
     private IReadOnlyList<RgbDevice> _devices = Array.Empty<RgbDevice>();
     private List<LedPoint> _points = new();
@@ -71,12 +75,23 @@ public sealed class RgbEngine : IDisposable
     private double _lastRenderT = double.NaN;
     private (Rgb Color, int Pulses, double Start)? _flash;
 
+    /// <summary>
+    /// How often the connection is checked when no colour had to be sent. Without this a still effect never notices
+    /// that OpenRGB was restarted, because it has nothing to send.
+    /// </summary>
+    internal int AliveCheckMs { get; set; } = 3000;
+    /// <summary>Wait this long after a device list change before reading it, because OpenRGB sends several in a row.</summary>
+    internal int RescanSettleMs { get; set; } = 1000;
+    private long _lastContact;
+    private long _devicesChangedAt = -1;
+
     public RgbEngine(IRgbBackend backend, LayoutConfig layout, EffectSettings effect, EffectInputs? inputs = null)
     {
         _backend = backend;
         _layout = layout;
         Inputs = inputs ?? EffectInputs.None;
         _effect = BuildSet(effect);
+        _backend.DevicesChanged += (_, _) => Interlocked.Exchange(ref _devicesChangedAt, _clock.ElapsedMilliseconds);
     }
 
     private EffectSet BuildSet(EffectSettings s) => new(
@@ -151,6 +166,11 @@ public sealed class RgbEngine : IDisposable
     public int GpuFps { get; set; } = 4;
     /// <summary>A GPU frame is only sent when some channel moved at least this much, to save the slow bus for visible changes.</summary>
     public int GpuMinChange { get; set; } = 4;
+    /// <summary>
+    /// Limit for the board and its ARGB headers. One picture takes the board a dozen or more USB messages, so 60 a second
+    /// is more than it can keep up with.
+    /// </summary>
+    public int BoardFps { get; set; } = 30;
     /// <summary>Devices set to "Calm updates" get a new colour about once a second, and only for a clear change.</summary>
     public int CalmFps { get; set; } = 1;
     public int CalmMinChange { get; set; } = 6;
@@ -249,7 +269,7 @@ public sealed class RgbEngine : IDisposable
     public bool Paused
     {
         get { lock (_lock) return _paused; }
-        set { lock (_lock) { _paused = value; _lastSent.Clear(); _needsRebuild = true; } }
+        set { lock (_lock) { _paused = value; _lastSent.Clear(); _prepared.Clear(); _needsRebuild = _afresh = true; } }
     }
 
     /// <summary>Resizes an ARGB header zone in OpenRGB (the number of LEDs on that chain).</summary>
@@ -259,6 +279,7 @@ public sealed class RgbEngine : IDisposable
         {
             _backend.ResizeZone(device, zone, ledCount);
             _devices = _backend.GetDevices();
+            _prepared.Clear();
             _needsRebuild = true;
             _lastSent.Clear();
         }
@@ -268,7 +289,7 @@ public sealed class RgbEngine : IDisposable
     {
         if (_running) return;
         _running = true;
-        _thread = new Thread(Loop) { IsBackground = true, Name = "RgbSync engine" };
+        _thread = new Thread(Loop) { IsBackground = true, Name = "Control Center engine" };
         _thread.Start();
     }
 
@@ -293,7 +314,19 @@ public sealed class RgbEngine : IDisposable
         {
             _blanked = false;
             _lastSent.Clear();
-            _needsRebuild = true;
+            _prepared.Clear();
+            _needsRebuild = _afresh = true;
+        }
+    }
+
+    /// <summary>Sets the hardware up again, in case it wasn't ready yet the last time.</summary>
+    public void SetUpAgain()
+    {
+        lock (_lock)
+        {
+            _lastSent.Clear();
+            _prepared.Clear();
+            _needsRebuild = _afresh = true;
         }
     }
 
@@ -360,6 +393,7 @@ public sealed class RgbEngine : IDisposable
                 }
                 else
                 {
+                    ReloadDevicesIfChanged();
                     RenderAndSend();
                 }
             }
@@ -401,11 +435,35 @@ public sealed class RgbEngine : IDisposable
         {
             _devices = devices;
             DefaultLayout.Fill(_layout, devices);
-            _needsRebuild = true;
+            _needsRebuild = _afresh = true;
+            _prepared.Clear();
             _lastSent.Clear();
+            _lastContact = _clock.ElapsedMilliseconds;
         }
+        Interlocked.Exchange(ref _devicesChangedAt, -1);
         Connected?.Invoke(this, devices);
         SetStatus($"Connected: {devices.Count} devices");
+    }
+
+    /// <summary>After an OpenRGB rescan the device numbers can shift, so the list is read again before more colours go out.</summary>
+    private void ReloadDevicesIfChanged()
+    {
+        long at = Interlocked.Read(ref _devicesChangedAt);
+        if (at < 0 || _clock.ElapsedMilliseconds - at < RescanSettleMs) return;
+        Interlocked.CompareExchange(ref _devicesChangedAt, -1, at);
+        IReadOnlyList<RgbDevice> devices;
+        lock (_lock)
+        {
+            _backend.Refresh();
+            devices = _backend.GetDevices();
+            _devices = devices;
+            DefaultLayout.Fill(_layout, devices);
+            _needsRebuild = _afresh = true;
+            _prepared.Clear();
+            _lastSent.Clear();
+            _lastSentAt.Clear();
+        }
+        Connected?.Invoke(this, devices);
     }
 
     private void Rebuild()
@@ -426,8 +484,11 @@ public sealed class RgbEngine : IDisposable
         foreach (var dev in EnabledDevices())
         {
             _frame[dev.Index] = new Rgb[dev.LedCount];
-            _backend.PrepareDirect(dev.Index);
+            // Moving a part on the map or its brightness slider rebuilds many times a second; the mode is only set once.
+            if (_prepared.Add(dev.Index)) _backend.PrepareDirect(dev.Index, _afresh);
         }
+        _prepared.IntersectWith(_frame.Keys);
+        _afresh = false;
         _needsRebuild = false;
     }
 
@@ -568,6 +629,7 @@ public sealed class RgbEngine : IDisposable
         {
             RgbDeviceKind.Ram => (RamFps, RamMinChange),
             RgbDeviceKind.Gpu => (GpuFps, GpuMinChange),
+            RgbDeviceKind.Motherboard => (BoardFps, 1),
             _ => (0, 1),
         };
     }
@@ -593,6 +655,11 @@ public sealed class RgbEngine : IDisposable
         lock (_lock)
         {
             Render(_clock.Elapsed.TotalSeconds);
+            if (_clock.ElapsedMilliseconds - _lastContact >= AliveCheckMs)
+            {
+                _backend.CheckAlive();
+                _lastContact = _clock.ElapsedMilliseconds;
+            }
             if (_blanked) return;
             if (_paused)
             {
@@ -608,7 +675,7 @@ public sealed class RgbEngine : IDisposable
                 var (slowFps, minChange) = RateFor(dev);
                 if (slowFps > 0
                     && _lastSentAt.TryGetValue(index, out var at)
-                    && now - at < 1000 / Math.Clamp(slowFps, 1, 60))
+                    && now - at < 1000 / Math.Clamp(slowFps, 1, 60) - 4) // a frame can come a little early
                     continue;
                 if (_lastSent.TryGetValue(index, out var prev))
                 {

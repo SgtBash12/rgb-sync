@@ -27,7 +27,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        VersionText.Text = $"RgbSync {typeof(App).Assembly.GetName().Version?.ToString(3)}";
+        VersionText.Text = $"Control Center {typeof(App).Assembly.GetName().Version?.ToString(3)}";
+        Ui.DarkTitleBar(this);
 
         InitParts();
         InitEffects();
@@ -42,8 +43,10 @@ public partial class MainWindow : Window
         _timer = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
         _timer.Tick += (_, _) =>
         {
-            DrawPreview();
-            if (++_tick % 15 == 0)
+            bool visible = IsVisible && WindowState != WindowState.Minimized;
+            if (visible && PreviewColumn.IsVisible) DrawPreview();
+            if (++_tick % 30 == 0 && visible) RefreshPage();
+            if (_tick % 15 == 0)
             {
                 UpdateStatusBar();
                 if (HuePageActive) UpdateHueStatus();
@@ -54,6 +57,7 @@ public partial class MainWindow : Window
         _timer.Start();
         UpdateStatusBar();
         InitGuide();
+        ShowSelectedPage();
 
         PreviewKeyDown += Window_PreviewKeyDown;
         Closing += MainWindow_Closing;
@@ -65,16 +69,20 @@ public partial class MainWindow : Window
     {
         if (IsDirty && !_app.IsExiting)
         {
-            var r = MessageBox.Show(this, $"Save your changes to \"{_app.Settings.ActiveProfile}\"?", "RgbSync",
+            var r = MessageBox.Show(this, $"Save your changes to \"{_app.Settings.ActiveProfile}\"?", "Control Center",
                 MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
             if (r == MessageBoxResult.Cancel) { e.Cancel = true; return; }
             if (r == MessageBoxResult.Yes) SaveCurrentProfile(_app.Settings.ActiveProfile);
-            else _app.LoadProfile(_app.Settings.ActiveProfile);
+            else
+            {
+                _app.SetDraft(_app.Settings.ActiveProfile, null);
+                _app.LoadProfile(_app.Settings.ActiveProfile);
+            }
         }
         CancelFinder();
         _timer.Stop();
         _app.Engine.Connected -= Engine_Connected;
-        // Closing the window keeps RgbSync running in the tray.
+        // Closing the window keeps Control Center running in the tray.
     }
 
     private void Engine_Connected(object? sender, IReadOnlyList<RgbDevice> devices) =>
@@ -84,7 +92,11 @@ public partial class MainWindow : Window
             UpdateStatusBar();
         });
 
-    public void OnPausedChanged() => UpdateStatusBar();
+    public void OnPausedChanged()
+    {
+        UpdateStatusBar();
+        RefreshPage();
+    }
 
     public void OnBrightnessChangedElsewhere()
     {
@@ -99,32 +111,83 @@ public partial class MainWindow : Window
     private void Nav_Checked(object sender, RoutedEventArgs e)
     {
         if (!IsInitialized) return;
+        // A tab in Lighting also opens Lighting: buttons elsewhere just pick the tab they mean.
+        if (sender is RadioButton { GroupName: "LightingTab" } && NavLighting.IsChecked != true) { NavLighting.IsChecked = true; return; }
+        ShowSelectedPage();
+    }
+
+    private Pages.OverviewPage? _overview;
+    private Pages.CoolingPage? _cooling;
+    private Pages.HistoryPage? _history;
+    private Pages.HealthPage? _health;
+
+    private void ShowSelectedPage()
+    {
+        PageHost.Content = NavOverview.IsChecked == true ? _overview ??= new Pages.OverviewPage()
+            : NavCooling.IsChecked == true ? _cooling ??= new Pages.CoolingPage()
+            : NavHistory.IsChecked == true ? _history ??= new Pages.HistoryPage()
+            : NavHealth.IsChecked == true ? _health ??= new Pages.HealthPage()
+            : null;
+        bool lighting = NavLighting.IsChecked == true;
+        EditorHost.Visibility = Show(PageHost.Content is null);
+        EditorTitle.Text = lighting ? "Lighting" : NavAuto.IsChecked == true ? "Automation" : NavSettings.IsChecked == true ? "Settings" : "Get started";
+        LightingTabs.Visibility = LightingControls.Visibility = Show(lighting);
+        // The preview belongs to Lighting; the other pages use the whole width.
+        PreviewColumn.Visibility = Show(lighting);
+        EditorColumn.Width = lighting ? new GridLength(462) : new GridLength(1000, GridUnitType.Star);
+
         StartPage.Visibility = Show(NavStart.IsChecked == true);
-        EffectsPage.Visibility = Show(NavEffects.IsChecked == true);
-        CasePage.Visibility = Show(NavCase.IsChecked == true);
+        EffectsPage.Visibility = Show(lighting && NavEffects.IsChecked == true);
+        CasePage.Visibility = Show(CasePageActive);
         AutoPage.Visibility = Show(NavAuto.IsChecked == true);
         SettingsPage.Visibility = Show(NavSettings.IsChecked == true);
         HuePage.Visibility = Show(HuePageActive);
+        RefreshPage();
         if (!CasePageActive && _editingPlaces) StopEditingPlaces();
         if (HuePageActive) OnHuePageShown();
         UpdatePreviewTitle();
         ApplySelectionVisual();
     }
 
-    private bool CasePageActive => NavCase.IsChecked == true;
-    private bool HuePageActive => NavHue.IsChecked == true;
+    private bool CasePageActive => NavLighting.IsChecked == true && NavCase.IsChecked == true;
+    private bool HuePageActive => NavLighting.IsChecked == true && NavHue.IsChecked == true;
+    private bool EffectsPageActive => NavLighting.IsChecked == true && NavEffects.IsChecked == true;
+
+    /// <summary>Brings the open page up to date. Called once a second and when something happened.</summary>
+    public void RefreshPage()
+    {
+        switch (PageHost.Content)
+        {
+            case Pages.OverviewPage p: p.Refresh(); break;
+            case Pages.CoolingPage p: p.Refresh(); break;
+            case Pages.HistoryPage p: p.Refresh(); break;
+            case Pages.HealthPage p: p.Refresh(); break;
+        }
+        if (NavSettings.IsChecked == true) UpdateSensorText();
+    }
+
+    public void Open(AppPage page) => (page switch
+    {
+        AppPage.Lighting => NavLighting,
+        AppPage.Cooling => NavCooling,
+        AppPage.History => NavHistory,
+        AppPage.Health => NavHealth,
+        AppPage.Automation => NavAuto,
+        AppPage.Settings => NavSettings,
+        _ => NavOverview,
+    }).IsChecked = true;
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var mods = Keyboard.Modifiers;
 
-        if (mods == ModifierKeys.Alt && key is Key.D1 or Key.D2 or Key.D3 or Key.D4 or Key.D5)
+        if (mods == ModifierKeys.Alt && key is >= Key.D1 and <= Key.D7)
         {
-            (key switch { Key.D1 => NavEffects, Key.D2 => NavCase, Key.D3 => NavAuto, Key.D4 => NavHue, _ => NavSettings }).IsChecked = true;
+            Open((AppPage)(key - Key.D1));
             e.Handled = true;
         }
-        else if (mods == ModifierKeys.Control && key == Key.S && NavEffects.IsChecked == true)
+        else if (mods == ModifierKeys.Control && key == Key.S && EffectsPageActive)
         {
             SaveCurrentProfile(_app.Settings.ActiveProfile);
             e.Handled = true;
@@ -134,7 +197,7 @@ public partial class MainWindow : Window
             if (_finder != null) FinderUndo();
             else if (_editingPlaces) PlacesUndo();
             else if (CasePageActive || HuePageActive) MapUndo();
-            else if (NavEffects.IsChecked == true) UndoEffect();
+            else if (EffectsPageActive) UndoEffect();
             e.Handled = true;
         }
         else if (key == Key.Escape && _finder != null)
@@ -155,8 +218,9 @@ public partial class MainWindow : Window
     {
         var engine = _app.Engine;
         bool connected = engine.IsConnected;
-        StatusText.Text = connected ? $"Connected to OpenRGB · {engine.Devices.Count} devices" : engine.Status;
-        StatusDot.Fill = (Brush)FindResource(connected ? "Good" : engine.Status.StartsWith("Connecting", StringComparison.Ordinal) ? "Warn" : "Bad");
+        StatusText.Text = _finder != null ? "Finding fans" : engine.Paused ? "Lights paused" : connected ? "Lights connected" : engine.Status.StartsWith("Connecting", StringComparison.Ordinal) ? "Connecting" : "No OpenRGB";
+        StatusText.ToolTip = connected ? $"Connected to OpenRGB, {engine.Devices.Count} devices" : engine.Status;
+        StatusDot.Fill = (Brush)FindResource(connected ? (engine.Paused ? "Warn" : "Good") : engine.Status.StartsWith("Connecting", StringComparison.Ordinal) ? "Warn" : "Bad");
         FixButton.Visibility = Show(!connected);
         FixButton.Content = File.Exists(_app.Settings.OpenRgbPath) ? "Start OpenRGB" : "Find OpenRGB…";
         Step1Button.Content = FixButton.Content;
@@ -173,7 +237,8 @@ public partial class MainWindow : Window
         else if (engine.BrightnessFactor <= 0) parts.Add("off while the PC is locked");
         else if (_app.Idle) parts.Add($"dimmed to {engine.BrightnessFactor * 100:0}% while you're away");
         else if (engine.BrightnessFactor < 1) parts.Add($"night dimming to {engine.BrightnessFactor * 100:0}%");
-        ModeText.Text = string.Join(" · ", parts);
+        StatusDot.ToolTip = string.Join(", ", parts);
+        ModeText.Text = string.Join(", ", parts);
     }
 
     private void Fix_Click(object sender, RoutedEventArgs e)
@@ -187,15 +252,15 @@ public partial class MainWindow : Window
         try
         {
             Startup.StartOpenRgb(_app.Settings.OpenRgbPath);
-            StatusText.Text = "Starting OpenRGB… RgbSync connects by itself in a few seconds.";
+            StatusText.Text = "Starting OpenRGB…";
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            MessageBox.Show(this, "The administrator prompt was cancelled, so OpenRGB was not started.", "RgbSync");
+            MessageBox.Show(this, "The administrator prompt was cancelled, so OpenRGB was not started.", "Control Center");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "RgbSync");
+            MessageBox.Show(this, ex.Message, "Control Center");
         }
     }
 
@@ -215,7 +280,7 @@ public partial class MainWindow : Window
     public void OnFocusModeChanged()
     {
         UpdateStatusBar();
-        if (!_app.FocusMode && IsDirty) _app.Engine.SetEffect(_current);
+        RefreshPage();
     }
 
     // ---------- shared helpers ----------
@@ -223,7 +288,7 @@ public partial class MainWindow : Window
     private void Help_Click(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { ToolTip: string text })
-            MessageBox.Show(this, text, "RgbSync help", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, text, "Control Center help", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private static Visibility Show(bool b) => b ? Visibility.Visible : Visibility.Collapsed;

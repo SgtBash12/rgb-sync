@@ -48,6 +48,9 @@ public partial class MainWindow
         };
 
         _loading = true;
+        OverlayBox.IsChecked = _app.Settings.OverlayEnabled;
+        OverlayCornerBox.ItemsSource = new[] { "Top right", "Top left", "Bottom right", "Bottom left" };
+        OverlayCornerBox.SelectedIndex = (int)_app.Settings.OverlayCorner;
         BrightnessSlider.Value = _app.Engine.Brightness;
         BrightnessText.Text = $"{_app.Engine.Brightness * 100:0}%";
         AutostartBox.IsChecked = Startup.IsEnabled;
@@ -73,6 +76,48 @@ public partial class MainWindow
         HotkeyStatusText.Text = _app.HotkeyStatus;
         ShowFallback();
         _loading = false;
+    }
+
+    // ---------- readings ----------
+
+    private void Overlay_Changed(object sender, RoutedEventArgs e) => _app.SetOverlay(OverlayBox.IsChecked == true);
+
+    private void OverlayCorner_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || OverlayCornerBox.SelectedIndex < 0) return;
+        _app.Settings.OverlayCorner = (OverlayCorner)OverlayCornerBox.SelectedIndex;
+        _app.SaveSettings();
+        _app.ApplyOverlay();
+    }
+
+    private void UpdateSensorText()
+    {
+        OverlayBox.IsChecked = _app.Settings.OverlayEnabled;
+        RemoveSensorsButton.IsEnabled = SensorSetup.Installed;
+        SensorStateText.Text = _app.Sensors switch
+        {
+            App.SensorState.Running => $"The sensor helper is running on {_app.SensorFrame?.Board}.",
+            App.SensorState.NoDriver => "The sensor helper is running, but the PawnIO driver is missing. Overview has a button for it.",
+            App.SensorState.Outdated => "The sensor helper is from another version. Overview has a button to update it.",
+            App.SensorState.Starting => "The sensor helper is installed and starting.",
+            _ => "The sensor helper isn't installed. Overview has a button for it.",
+        };
+    }
+
+    private void OpenHistory_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo(_app.Monitor.History.Folder) { UseShellExecute = true });
+
+    private async void RemoveSensors_Click(object sender, RoutedEventArgs e)
+    {
+        if (MessageBox.Show(this, "Remove the sensor helper? CPU temperature, fan speeds and drive health stop. Your history stays. The PawnIO driver stays too, because OpenRGB uses it.",
+                "Control Center", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        try { await SensorSetup.RemoveAsync(); }
+        catch (Exception ex)
+        {
+            Log.Error("Removing the sensor helper", ex);
+            MessageBox.Show(this, ex.Message, "Control Center");
+        }
+        UpdateSensorText();
     }
 
     // ---------- automation ----------
@@ -152,7 +197,7 @@ public partial class MainWindow
     private void BlenderAddon_Click(object sender, RoutedEventArgs e)
     {
         var path = _app.ExportBlenderAddon();
-        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(Explorer, $"/select,\"{path}\"") { UseShellExecute = true });
     }
 
     private void TestAlert_Click(object sender, RoutedEventArgs e)
@@ -217,26 +262,31 @@ public partial class MainWindow
         UpdateStatusBar();
     }
 
-    private void CreateOpenRgbTask_Click(object sender, RoutedEventArgs e)
+    private async void CreateOpenRgbTask_Click(object sender, RoutedEventArgs e)
     {
         try
         {
-            bool ok = Startup.CreateOpenRgbTask(_app.Settings.OpenRgbPath, _app.Settings.OpenRgbPort);
+            var exe = _app.Settings.OpenRgbPath;
+            if (System.IO.File.Exists(exe) && Startup.AnyoneCanChange(exe) && MessageBox.Show(this,
+                    $"OpenRGB is in {System.IO.Path.GetDirectoryName(exe)}, where any program can change it without asking. It will run with administrator rights, so a harmful program could use it to get those rights too.\n\n"
+                    + "Safer: choose Cancel, move the OpenRGB folder to C:\\Program Files, pick OpenRGB.exe there with Browse, and try again.\n\nContinue with it where it is now?",
+                    "Control Center", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            bool ok = await Startup.SetUpOpenRgbAsync(exe, _app.Settings.OpenRgbPort);
             MessageBox.Show(this, ok
-                    ? $"Done. Windows will start OpenRGB at sign-in (task \"{Startup.OpenRgbTaskName}\"), and the firewall rule \"{Startup.FirewallRuleName}\" keeps other devices on the network away from OpenRGB."
-                    : "Windows did not finish the setup. Did you accept the administrator prompt?",
-                "RgbSync");
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            MessageBox.Show(this, "The administrator prompt was cancelled, so nothing was changed.", "RgbSync");
+                    ? "Done. Windows will start OpenRGB at sign-in, and a firewall rule keeps other devices on the network away from OpenRGB."
+                    : "The administrator prompt was cancelled, so nothing was changed.",
+                "Control Center");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "RgbSync");
+            Log.Error("OpenRGB setup", ex);
+            MessageBox.Show(this, ex.Message, "Control Center");
         }
+        UpdateGuide(checkWindows: true);
     }
 
+    private static string Explorer => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+
     private void OpenFolder_Click(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{_app.Store.Folder}\"") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(Explorer, $"\"{_app.Store.Folder}\"") { UseShellExecute = true });
 }
