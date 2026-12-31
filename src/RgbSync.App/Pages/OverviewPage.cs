@@ -40,6 +40,10 @@ public sealed class OverviewPage : Grid
     {
         (EffectType.Rainbow, "pc-rainbow.jpg", Picture()), (EffectType.RainbowFans, "pc-rainbow-fans.jpg", Picture()),
         (EffectType.Christmas, "pc-christmas.jpg", Picture()), (EffectType.Fireworks, "pc-fireworks.jpg", Picture()),
+        (EffectType.Static, "pc-solid.jpg", Picture()), (EffectType.Gradient, "pc-gradient.jpg", Picture()),
+        (EffectType.Wave, "pc-wave.jpg", Picture()), (EffectType.Breathing, "pc-breathing.jpg", Picture()),
+        (EffectType.ColorCycle, "pc-colour-cycle.jpg", Picture()), (EffectType.Spin, "pc-spinning-fans.jpg", Picture()),
+        (EffectType.Keyframes, "pc-custom-pattern.jpg", Picture()), (EffectType.Screen, "pc-screen-sync.jpg", Picture()),
     };
     private EffectType? _shown;
     private readonly Chip _cpu, _gpu;
@@ -144,7 +148,7 @@ public sealed class OverviewPage : Grid
     /// <summary>The picture follows the lighting: an effect with its own picture shows that one, everything else the normal one.</summary>
     private void ShowPicture()
     {
-        EffectType? effect = _app.FocusMode ? null : _app.CurrentEffect.Type;
+        EffectType effect = _app.CurrentEffect.Type;
         if (effect == _shown) return;
         _shown = effect;
         // No fade when the page is only just opening.

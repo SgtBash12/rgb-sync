@@ -27,6 +27,14 @@
     <Resource Include="Assets\pc-rainbow-fans.jpg" />
     <Resource Include="Assets\pc-christmas.jpg" />
     <Resource Include="Assets\pc-fireworks.jpg" />
+    <Resource Include="Assets\pc-solid.jpg" />
+    <Resource Include="Assets\pc-gradient.jpg" />
+    <Resource Include="Assets\pc-wave.jpg" />
+    <Resource Include="Assets\pc-breathing.jpg" />
+    <Resource Include="Assets\pc-colour-cycle.jpg" />
+    <Resource Include="Assets\pc-spinning-fans.jpg" />
+    <Resource Include="Assets\pc-custom-pattern.jpg" />
+    <Resource Include="Assets\pc-screen-sync.jpg" />
     <Resource Include="..\..\extras\blender\rgbsync_render_alert.py" Link="Assets\rgbsync_render_alert.py" />
   </ItemGroup>
 </Project>
