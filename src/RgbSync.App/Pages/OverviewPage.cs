@@ -21,7 +21,7 @@ public sealed class OverviewPage : Grid
     private static readonly (string Name, Point At)[] FanPlaces =
     {
         ("Radiator fans", new Point(854, 347)), ("Front fans", new Point(1408, 758)), ("Shroud fans", new Point(628, 1094)), ("Rear fan", new Point(524, 640)),
-        ("Pump", new Point(700, 680)), ("Cooler", new Point(854, 347)),
+        ("Pump and radiator", new Point(854, 347)), ("Pump", new Point(1020, 690)), ("Cooler", new Point(854, 347)),
     };
 
     private sealed class Chip
@@ -71,7 +71,7 @@ public sealed class OverviewPage : Grid
         System.Windows.Automation.AutomationProperties.SetName(_image, "Picture of your PC");
         RenderOptions.SetBitmapScalingMode(_image, BitmapScalingMode.HighQuality);
         _picture.Children.Add(_image);
-        _cpu = AddChip("CPU", new Point(716, 548), 20);
+        _cpu = AddChip("CPU", new Point(740, 672), 20); // below the pump, so the pump stays visible
         _gpu = AddChip("Graphics card", new Point(1092, 1024), 20);
         _picture.SizeChanged += (_, _) => Arrange();
         var left = new Grid { Background = new SolidColorBrush(Color.FromRgb(0x1A, 0x1B, 0x1E)) };
