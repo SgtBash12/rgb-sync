@@ -12,7 +12,7 @@
     <Product>Control Center</Product>
     <RootNamespace>RgbSync.App</RootNamespace>
     <ApplicationIcon>Assets\RgbSync.ico</ApplicationIcon>
-    <Version>2.1.1</Version>
+    <Version>2.3.0</Version>
     <StartupObject>RgbSync.App.Program</StartupObject>
   </PropertyGroup>
   <!-- The sensor helper travels inside ControlCenter.exe. Build it first and pass its path: -p:HelperExe=... -->
@@ -25,6 +25,18 @@
     <Resource Include="Assets\pc.jpg" />
     <Resource Include="Assets\pc-rainbow.jpg" />
     <Resource Include="Assets\pc-rainbow-fans.jpg" />
+    <Resource Include="Assets\pc-christmas.jpg" />
+    <Resource Include="Assets\pc-fireworks.jpg" />
+    <Resource Include="Assets\pc-solid.jpg" />
+    <Resource Include="Assets\pc-gradient.jpg" />
+    <Resource Include="Assets\pc-wave.jpg" />
+    <Resource Include="Assets\pc-breathing.jpg" />
+    <Resource Include="Assets\pc-colour-cycle.jpg" />
+    <Resource Include="Assets\pc-spinning-fans.jpg" />
+    <Resource Include="Assets\pc-custom-pattern.jpg" />
+    <Resource Include="Assets\pc-screen-sync.jpg" />
+    <Resource Include="Assets\pc-temperature.jpg" />
+    <Resource Include="Assets\pc-gold.jpg" />
     <Resource Include="..\..\extras\blender\rgbsync_render_alert.py" Link="Assets\rgbsync_render_alert.py" />
   </ItemGroup>
 </Project>

@@ -49,12 +49,14 @@ public sealed class CoolingPage : ScrollViewer
     private readonly ProgressBar _progress = new() { Style = Ui.Style("ThinBar"), Maximum = 1, Margin = new Thickness(0, 10, 0, 0) };
     private readonly Button _calibrate, _find;
 
-    private readonly Dictionary<string, FanSettings> _edits = new();
+    private readonly Dictionary<string, FanSettings> _edits;
     private string? _selected, _tempsShown;
     private bool _loading, _measured;
 
     public CoolingPage()
     {
+        // A curve that was changed but not saved still runs the fan after the window was closed, so show that one.
+        _edits = _app.Fans.Drafts();
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         Padding = new Thickness(24, 20, 16, 20);
 

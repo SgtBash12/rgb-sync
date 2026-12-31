@@ -49,6 +49,7 @@ public partial class MainWindow
 
         _loading = true;
         OverlayBox.IsChecked = _app.Settings.OverlayEnabled;
+        LockBox.ItemsSource = new[] { "Turn the lights off", "Keep them on, dim when I'm away", "Keep them on at full brightness" }; // LockedLights
         OverlayCornerBox.ItemsSource = new[] { "Top right", "Top left", "Bottom right", "Bottom left" };
         OverlayCornerBox.SelectedIndex = (int)_app.Settings.OverlayCorner;
         BrightnessSlider.Value = _app.Engine.Brightness;
@@ -62,7 +63,7 @@ public partial class MainWindow
         NightStartBox.Text = _app.Settings.NightStart;
         NightEndBox.Text = _app.Settings.NightEnd;
         NightLevelSlider.Value = _app.Settings.NightBrightness;
-        LockBox.IsChecked = _app.Settings.OffWhenLocked;
+        LockBox.SelectedIndex = (int)_app.Settings.WhenLocked;
         IdleBox.IsChecked = _app.Settings.IdleEnabled;
         IdleMinutesSlider.Value = _app.Settings.IdleMinutes;
         IdleLevelSlider.Value = _app.Settings.IdleBrightness;
@@ -122,11 +123,19 @@ public partial class MainWindow
 
     // ---------- automation ----------
 
+    private void Lock_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || LockBox.SelectedIndex < 0) return;
+        _app.Settings.WhenLocked = (LockedLights)LockBox.SelectedIndex;
+        _app.UpdateBrightnessFactor();
+        _app.SaveSettings();
+        UpdateStatusBar();
+    }
+
     private void Night_Changed(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
         _app.Settings.NightEnabled = NightBox.IsChecked == true;
-        _app.Settings.OffWhenLocked = LockBox.IsChecked == true;
         if (TimeOnly.TryParse(NightStartBox.Text, CultureInfo.InvariantCulture, out var start))
             _app.Settings.NightStart = start.ToString("HH:mm", CultureInfo.InvariantCulture);
         if (TimeOnly.TryParse(NightEndBox.Text, CultureInfo.InvariantCulture, out var end))

@@ -217,6 +217,8 @@
                                            DisplayScale="100" Format="0" Unit="% of the ring" Help="How long the spinning comet's tail is."/>
                             <c:ValueSlider x:Name="PulseSlider" Label="Pulse" Minimum="0" Maximum="0.95" SmallChange="0.01" LargeChange="0.1" Default="0.5"
                                            DisplayScale="100" Format="0" Unit="%" Help="How far the light dims in each pulse, once per turn. 0% keeps it steady."/>
+                            <c:ValueSlider x:Name="GlintsSlider" Label="Glints" Minimum="0" Maximum="1" SmallChange="0.01" LargeChange="0.1" Default="0.6"
+                                           DisplayScale="100" Format="0" Unit="%" Help="How strongly single lights glint in bright gold. 0% turns the glints off."/>
 
                             <StackPanel x:Name="KeyframePanel">
                                 <TextBlock Text="Pattern keyframes" Style="{StaticResource Heading}"/>
@@ -480,8 +482,11 @@
                                 </StackPanel>
                                 <c:ValueSlider x:Name="NightLevelSlider" Label="Night brightness" Minimum="0" Maximum="1" SmallChange="0.05" LargeChange="0.1"
                                                Default="0.15" DisplayScale="100" Format="0" Unit="%"/>
-                                <CheckBox x:Name="LockBox" Content="Turn the lights off while the PC is locked (Win+L)" Click="Night_Changed" Margin="0,10,0,0"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="Hue lamps that follow the case go back to how they were before Control Center while the PC is locked, and when it shuts down."/>
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <TextBlock Text="While the PC is locked" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                    <ComboBox x:Name="LockBox" Width="330" MinHeight="32" SelectionChanged="Lock_Changed" AutomationProperties.Name="While the PC is locked"/>
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Night dimming still applies. Hue lamps that follow the case always go back to how they were before Control Center while the PC is locked, and when it shuts down."/>
                             </StackPanel>
                         </Border>
 

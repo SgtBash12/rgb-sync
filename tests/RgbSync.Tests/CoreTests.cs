@@ -230,6 +230,73 @@ public class EffectTests
     }
 
     [Fact]
+    public void ChristmasShowsRedAndGreenOnEveryFanAndOnTheMemory()
+    {
+        var e = EffectFactory.Create(new EffectSettings { Type = EffectType.Christmas, Speed = 0.05, Pulse = 0 });
+        var fan = LayoutBuilder.Expand(3, DefaultLayout.RingFromSlot(DefaultLayout.Slots[3], 0, 12)).Select(p => e.Evaluate(p, 7)).ToList();
+        Assert.Contains(fan, c => c.R > 200 && c.G < 30);
+        Assert.Contains(fan, c => c.G > 150 && c.R < 30);
+        // The two sticks are never the same colour.
+        Rgb Stick(int i) => e.Evaluate(new LedPoint(i, 0, 0.51 + 0.03 * i, 0.2, 0, "RAM", false), 0);
+        Assert.NotEqual(Stick(0), Stick(1));
+    }
+
+    [Fact]
+    public void GoldStaysRichAndMovesSlowly()
+    {
+        var steady = BuiltInProfiles.All["Gold"].Clone();
+        steady.Pulse = 0;
+        var e = EffectFactory.Create(steady);
+        var leds = DefaultLayout.Slots.SelectMany((s, i) => LayoutBuilder.Expand(0, DefaultLayout.RingFromSlot(s, i * 12, 12))).ToList();
+        int low = 255, high = 0;
+        foreach (var p in leds)
+            for (int f = 0; f < 1800; f++)
+            {
+                var c = e.Evaluate(p, f / 30.0);
+                Assert.True(c.B <= 25 && c.G > c.R * 0.3 && c.G < c.R * 0.8, $"{c} isn't gold");
+                low = Math.Min(low, c.R); high = Math.Max(high, c.R);
+                var next = e.Evaluate(p, (f + 1) / 30.0);
+                Assert.True(Math.Abs(c.R - next.R) <= 10 && Math.Abs(c.G - next.G) <= 10);
+            }
+        Assert.True(low < 200 && high == 255);
+
+        // With the pulse, every light dims by the same share at the same time, and softly.
+        var breathing = EffectFactory.Create(BuiltInProfiles.All["Gold"]);
+        for (int f = 0; f < 600; f++)
+        {
+            var share = leds.Select(p => (double)breathing.Evaluate(p, f / 30.0).R / e.Evaluate(p, f / 30.0).R).ToList();
+            Assert.InRange(share.Max() - share.Min(), 0, 0.02);
+            Assert.InRange(share[0], 0.48, 1);
+            Assert.True(Math.Abs(breathing.Evaluate(leds[0], f / 30.0).R - breathing.Evaluate(leds[0], (f + 1) / 30.0).R) <= 10);
+        }
+        Assert.True(breathing.Evaluate(leds[0], 1 / 0.06 / 4).R < 0.55 * e.Evaluate(leds[0], 1 / 0.06 / 4).R);
+    }
+
+    [Fact]
+    public void FireworksBloomAndFadeWithoutFlashing()
+    {
+        var e = EffectFactory.Create(BuiltInProfiles.All["Fireworks"]);
+        var again = EffectFactory.Create(BuiltInProfiles.All["Fireworks"]);
+        var leds = DefaultLayout.Slots.SelectMany((s, i) => LayoutBuilder.Expand(0, DefaultLayout.RingFromSlot(s, i * 12, 12))).ToList();
+        var last = new int[leds.Count];
+        int step = 0, brightest = 0;
+        for (int f = 0; f < 1800; f++)
+            for (int i = 0; i < leds.Count; i++)
+            {
+                var c = e.Evaluate(leds[i], f / 30.0);
+                Assert.Equal(c, again.Evaluate(leds[i], f / 30.0));
+                int light = Math.Max(c.R, Math.Max(c.G, c.B));
+                if (f > 0) step = Math.Max(step, Math.Abs(light - last[i]));
+                last[i] = light;
+                brightest = Math.Max(brightest, light);
+                // Bold colours only: overlapping bursts must not wash out to white.
+                if (light > 120) Assert.True(Math.Min(c.R, Math.Min(c.G, c.B)) < light * 0.45, $"{c} is pale");
+            }
+        Assert.True(brightest > 200);
+        Assert.InRange(step, 1, 45); // from dark to full in no less than about a fifth of a second
+    }
+
+    [Fact]
     public void SpinLightsHeadBrightest()
     {
         var e = EffectFactory.Create(new EffectSettings { Type = EffectType.Spin, Colors = new() { "#FFFFFF" }, Speed = 1, TailLength = 0.5 });
@@ -307,6 +374,20 @@ public class EngineTests
 
 public class StoreTests
 {
+    [Fact]
+    public void LockChoiceKeepsWhatOlderVersionsSaved()
+    {
+        static AppSettings Read(string json) => System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json, SettingsStore.Json)!;
+        Assert.Equal(LockedLights.Off, Read("{}").WhenLocked);
+        Assert.Equal(LockedLights.Off, Read("{\"OffWhenLocked\": true}").WhenLocked);
+        Assert.Equal(LockedLights.DimWhenAway, Read("{\"OffWhenLocked\": false}").WhenLocked);
+        foreach (var choice in Enum.GetValues<LockedLights>())
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(new AppSettings { WhenLocked = choice }, SettingsStore.Json);
+            Assert.Equal(choice, Read(json).WhenLocked);
+        }
+    }
+
     [Fact]
     public void SettingsAndProfilesRoundTrip()
     {

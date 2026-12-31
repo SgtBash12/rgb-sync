@@ -1,5 +1,5 @@
 // Draws src/RgbSync.App/Assets/RgbSync.ico from icon.svg. Needs Node with Playwright: node extras/icon/make-icon.js
-// Up to 48 px the slats would blur, so those sizes get fewer of them, on whole pixels, and a stronger fan.
+// Up to 48 px the slats would blur, so those sizes get fewer of them, on whole pixels.
 const fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 
@@ -15,7 +15,7 @@ function svg(size) {
     `<rect x="${edge + i * (width + gap)}" y="${edge}" width="${width}" height="${open}" fill="url(#w)"/>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">${defs}
     <rect width="${size}" height="${size}" rx="${r}" fill="url(#wh)"/>
-    <g transform="translate(${size / 2} ${size / 2}) scale(${open / 90}) translate(-50 -50)" opacity="${size < 40 ? 0.85 : 0.65}"><use href="#f"/></g>
+    <g transform="translate(${size / 2} ${size / 2}) scale(${open / 90}) translate(-50 -50)"><use href="#f"/></g>
     ${slats}
     <rect x=".5" y=".5" width="${size - 1}" height="${size - 1}" rx="${r - 0.5}" fill="none" stroke="#8a7a68" stroke-opacity=".5"/></svg>`;
 }

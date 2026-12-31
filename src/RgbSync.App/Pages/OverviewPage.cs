@@ -16,7 +16,7 @@ namespace RgbSync.App.Pages;
 /// <summary>The PC at a glance: the picture with its readings, the lighting bar and what is going on right now.</summary>
 public sealed class OverviewPage : Grid
 {
-    // Still images with the same camera, one for each kind of rainbow and one for everything else. Places are in their own pixels.
+    // Still images with the same camera, one for each of these effects and one for everything else. Places are in their own pixels.
     private const double PicW = 1800, PicH = 1515, PcCenter = 975, PcWidth = 1300;
 
     /// <summary>Names a fan header can have to show up in the picture, and where.</summary>
@@ -39,6 +39,13 @@ public sealed class OverviewPage : Grid
     private readonly (EffectType Effect, string File, Image Image)[] _pictures =
     {
         (EffectType.Rainbow, "pc-rainbow.jpg", Picture()), (EffectType.RainbowFans, "pc-rainbow-fans.jpg", Picture()),
+        (EffectType.Christmas, "pc-christmas.jpg", Picture()), (EffectType.Fireworks, "pc-fireworks.jpg", Picture()),
+        (EffectType.Static, "pc-solid.jpg", Picture()), (EffectType.Gradient, "pc-gradient.jpg", Picture()),
+        (EffectType.Wave, "pc-wave.jpg", Picture()), (EffectType.Breathing, "pc-breathing.jpg", Picture()),
+        (EffectType.ColorCycle, "pc-colour-cycle.jpg", Picture()), (EffectType.Spin, "pc-spinning-fans.jpg", Picture()),
+        (EffectType.Keyframes, "pc-custom-pattern.jpg", Picture()), (EffectType.Screen, "pc-screen-sync.jpg", Picture()),
+        (EffectType.Monitor, "pc-temperature.jpg", Picture()),
+        (EffectType.Gold, "pc-gold.jpg", Picture()),
     };
     private EffectType? _shown;
     private readonly Chip _cpu, _gpu;
@@ -140,10 +147,10 @@ public sealed class OverviewPage : Grid
 
     private static BitmapImage Load(string file) => new(new Uri("pack://application:,,,/Assets/" + file));
 
-    /// <summary>The picture follows the lighting: a rainbow effect shows the rainbow picture, focus mode is white.</summary>
+    /// <summary>The picture follows the lighting: an effect with its own picture shows that one, everything else the normal one.</summary>
     private void ShowPicture()
     {
-        EffectType? effect = _app.FocusMode ? null : _app.CurrentEffect.Type;
+        EffectType effect = _app.CurrentEffect.Type;
         if (effect == _shown) return;
         _shown = effect;
         // No fade when the page is only just opening.
@@ -152,7 +159,10 @@ public sealed class OverviewPage : Grid
         {
             bool show = p.Effect == effect;
             if (show) p.Image.Source ??= Load(p.File);
-            p.Image.BeginAnimation(OpacityProperty, new DoubleAnimation(show ? 1 : 0, fade));
+            var change = new DoubleAnimation(show ? 1 : 0, fade);
+            // An unpacked picture takes about 10 MB of memory, so only the one in view is kept.
+            if (!show) change.Completed += (_, _) => { if (_shown != p.Effect) p.Image.Source = null; };
+            p.Image.BeginAnimation(OpacityProperty, change);
         }
     }
 

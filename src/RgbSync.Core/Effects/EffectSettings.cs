@@ -16,6 +16,12 @@ public enum EffectType
     Monitor,
     /// <summary>A small rainbow turns around the hub of every fan and pulses.</summary>
     RainbowFans,
+    /// <summary>Red, warm white and green, slowly turning, with twinkling fairy lights.</summary>
+    Christmas,
+    /// <summary>Rockets rise from the bottom and open into coloured bursts over a night sky.</summary>
+    Fireworks,
+    /// <summary>Rich gold that flows slowly across the case, with soft glints.</summary>
+    Gold,
 }
 
 /// <summary>Groups of parts that can each have their own effect.</summary>
@@ -58,8 +64,10 @@ public sealed class EffectSettings
     public double Direction { get; set; } = 180;
     /// <summary>Spin: length of the lit tail as a fraction of the ring.</summary>
     public double TailLength { get; set; } = 0.5;
-    /// <summary>RainbowFans: how far the light dims in each pulse. 0 = steady, 1 = almost dark.</summary>
+    /// <summary>RainbowFans and Gold: how far the light dims in each pulse. Christmas: how strongly the lights twinkle. 0 = steady.</summary>
     public double Pulse { get; set; } = 0.5;
+    /// <summary>Gold: how strongly single lights glint. 0 = not at all.</summary>
+    public double Glints { get; set; } = 0.6;
     /// <summary>Keyframes for the Keyframes effect; looped. The last frame blends back into the first over <see cref="LoopBlend"/> seconds.</summary>
     public List<Keyframe> Keyframes { get; set; } = new();
     public double LoopBlend { get; set; } = 1.0;
@@ -100,6 +108,7 @@ public sealed class EffectSettings
         Direction = Direction,
         TailLength = TailLength,
         Pulse = Pulse,
+        Glints = Glints,
         LoopBlend = LoopBlend,
         ScreenMode = ScreenMode,
         Smoothing = Smoothing,

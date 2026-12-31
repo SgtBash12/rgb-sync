@@ -20,7 +20,7 @@ public static class Diagnostics
         sb.AppendLine($"Other light software: {LightConflicts.Describe()}");
         sb.AppendLine($"Profile: {s.ActiveProfile}{(app.AutoProfile != null ? $" (automatic: {app.AutoProfile})" : "")}, effect {app.CurrentEffect.Type}");
         sb.AppendLine($"Brightness {e.Brightness:0.00} × factor {e.BrightnessFactor:0.00}, {e.Fps} fps, transition {s.TransitionSeconds * 1000:0} ms");
-        sb.AppendLine($"Paused {e.Paused}, focus {app.FocusMode}, idle {app.Idle}, night {s.NightEnabled} ({s.NightStart}-{s.NightEnd}), off when locked {s.OffWhenLocked}");
+        sb.AppendLine($"Paused {e.Paused}, focus {app.FocusMode}, idle {app.Idle}, night {s.NightEnabled} ({s.NightStart}-{s.NightEnd}), while locked {s.WhenLocked}");
         sb.AppendLine();
         AppendSensors(sb, app);
         sb.AppendLine("Devices:");

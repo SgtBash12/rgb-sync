@@ -323,7 +323,9 @@ public partial class App : Application
         Settings.Fps = Engine.Fps;
         Settings.FallbackColor = Engine.FallbackColor.ToHex();
         // The readings thread learns fans while it runs, so its lock is needed as well.
-        Monitor.Locked(() => Fans.Locked(_ => Engine.ReadLayout(_ => { Store.SaveSettings(Settings); return 0; })));
+        // The disk comes after the locks, because the lights and the fans need them as well.
+        var text = Monitor.Locked(() => Fans.Locked(_ => Engine.ReadLayout(_ => SettingsStore.ToText(Settings))));
+        Store.WriteSettings(text);
         Store.SaveDrafts(_drafts);
     }
 
@@ -339,7 +341,8 @@ public partial class App : Application
 
     private void CheckForegroundProgram()
     {
-        if (Engine.Paused || _focus) return;
+        // While locked the lock screen is in front, which would end the automatic profile of the program behind it.
+        if (Engine.Paused || _focus || _locked) return;
         var program = ForegroundApp.Current();
         if (program is null || program.Equals("ControlCenter", StringComparison.OrdinalIgnoreCase) || program.Equals("RgbSync", StringComparison.OrdinalIgnoreCase)) return;
         var wanted = _picker.Pick(Settings.AutoProfiles, program, Store.ProfileExists, DateTime.UtcNow);
@@ -399,6 +402,8 @@ public partial class App : Application
         bool idle = Settings.IdleEnabled
                     && CurrentEffect.Type != EffectType.Screen
                     && IdleTime.Current >= TimeSpan.FromMinutes(Math.Max(1, Settings.IdleMinutes));
+        // Full brightness while locked: being away doesn't dim the lights then. Lights that were already dim stay dim.
+        if (idle && _locked && Settings.WhenLocked == LockedLights.Full) return;
         if (idle == _idle) return;
         _idle = idle;
         UpdateBrightnessFactor();
@@ -412,8 +417,8 @@ public partial class App : Application
         if (!Settings.AutoStartOpenRgb || Engine.IsConnected) return;
         if ((DateTime.Now - _lastOpenRgbStart).TotalSeconds < 60) return;
         _lastOpenRgbStart = DateTime.Now;
-        if (global::RgbSync.App.Startup.OpenRgbRunning) return;
-        global::RgbSync.App.Startup.RunOpenRgbTask();
+        // Windows can take seconds to answer, and the window shouldn't freeze for it.
+        System.Threading.Tasks.Task.Run(() => { if (!global::RgbSync.App.Startup.OpenRgbRunning) global::RgbSync.App.Startup.RunOpenRgbTask(); });
     }
 
     // ---------- focus mode ----------
@@ -665,7 +670,7 @@ public partial class App : Application
         _signals?.Dispose();
         _hotkeys?.Dispose();
         _panel?.Close();
-        StopMonitoring();
+        try { StopMonitoring(); } catch (Exception ex) { Log.Error("Stopping the readings", ex); } // the lights still have to be set
         Screen.Dispose();
         // Full brightness for the fallback colour, even if the PC was locked or in night mode.
         Engine.BrightnessFactor = 1;
