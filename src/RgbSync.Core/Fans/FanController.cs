@@ -88,7 +88,7 @@ public sealed class FanController(CoolingSettings settings)
             if (r.Fans.All(f => f.Header != header)) continue;
             var s = _drafts.TryGetValue(header, out var d) ? d : _settings.For(header);
             // A lost sensor hands this fan to the BIOS.
-            if (FanCurve.Temp(s.Source, r) is not { } temp) { _followers.Remove(header); continue; }
+            if (FanCurve.Demand(s.Source, r) is not { } temp) { _followers.Remove(header); continue; }
             if (!_followers.TryGetValue(header, out var f)) _followers[header] = f = new FanFollower(header);
             fans[header] = Math.Round(f.Next(now, temp, s));
         }

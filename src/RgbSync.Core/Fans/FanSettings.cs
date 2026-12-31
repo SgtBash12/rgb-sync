@@ -47,6 +47,9 @@ public sealed class FanSettings
         ? new() { Source = FanSource.Cpu, Curve = { new(45, 35), new(60, 45), new(75, 65), new(85, 85), new(95, 100) } }
         : new() { Source = FanSource.Hotter, Curve = { new(45, 30), new(60, 40), new(75, 55), new(85, 75), new(95, 100) } };
 
+    /// <summary>The pump and radiator cool the CPU, so their header can't follow the graphics card alone.</summary>
+    public static bool CanFollow(string header, FanSource source) => source != FanSource.Gpu || !FanGuard.IsCooler(header);
+
     /// <summary>The slowest speed this header gets: what calibration found plus a margin, or a careful guess before it.</summary>
     public double Minimum(string header)
     {
@@ -58,7 +61,7 @@ public sealed class FanSettings
     public void Clean(string header)
     {
         const double lowTemp = FanCurve.MinTemp, highTemp = FanCurve.MaxTemp;
-        if (!Enum.IsDefined(Source)) Source = FanSource.Hotter;
+        if (!Enum.IsDefined(Source) || !CanFollow(header, Source)) Source = FanSource.Hotter;
         Curve = (Curve ?? new()).Where(p => p is not null && double.IsFinite(p.Temp) && double.IsFinite(p.Percent))
             .Select(p => new CurvePoint(Math.Clamp(p.Temp, lowTemp, highTemp), Math.Clamp(p.Percent, 0, 100)))
             .OrderBy(p => p.Temp).DistinctBy(p => p.Temp).Take(FanCurve.MaxPoints).ToList();
@@ -114,6 +117,11 @@ public static class FanCurve
             }
         return curve[^1].Percent;
     }
+
+    /// <summary>What a fan reacts to: the part it follows, or any part that is so hot that every fan has to help.</summary>
+    public static double? Demand(FanSource source, Readings r) =>
+        Temp(source, r) is not { } followed ? null
+        : Math.Max(r.CpuTemp ?? 0, r.GpuTemp ?? 0) is var hottest && hottest >= FullAt ? hottest : followed;
 
     public static double? Temp(FanSource source, Readings r) => source switch
     {

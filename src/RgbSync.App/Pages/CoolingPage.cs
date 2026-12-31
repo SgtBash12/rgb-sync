@@ -45,7 +45,7 @@ public sealed class CoolingPage : ScrollViewer
     private readonly Grid _noisySliders;
 
     // Calibration and finding a fan
-    private readonly TextBlock _calibration = Ui.Note(""), _limits = Ui.Text("");
+    private readonly TextBlock _calibration = Ui.Note(""), _measuredSpeeds = Ui.Note(""), _limits = Ui.Text("");
     private readonly ProgressBar _progress = new() { Style = Ui.Style("ThinBar"), Maximum = 1, Margin = new Thickness(0, 10, 0, 0) };
     private readonly Button _calibrate, _find;
 
@@ -93,6 +93,7 @@ public sealed class CoolingPage : ScrollViewer
         _sources = new[] { (FanSource.Cpu, "CPU"), (FanSource.Gpu, "Graphics card"), (FanSource.Hotter, "The hotter one") }.Select(x =>
         {
             var b = new RadioButton { Style = Ui.Style("TabButton"), Content = x.Item2, GroupName = "FanSource", Tag = x.Item1 };
+            ToolTipService.SetShowOnDisabled(b, true);
             b.Click += (_, _) => Edit(s => s.Source = x.Item1);
             return b;
         }).ToArray();
@@ -107,7 +108,7 @@ public sealed class CoolingPage : ScrollViewer
         _noisySliders = Pair(_noisyFrom, _noisyTo);
         _detail = Ui.Card(Ui.Stack(top, follow.Margin(0, 16, 0, 10), _curve,
             Ui.Note("Drag a point to change it. Double-click the line to add one, right-click a point to remove it.").Margin(0, 6),
-            Pair(_up, _down).Margin(0, 6), _noisy, _noisySliders));
+            Pair(_up, _down).Margin(0, 6), _noisy, _noisySliders, _measuredSpeeds.Margin(0, 14)));
 
         // Right
         _limits.TextWrapping = TextWrapping.Wrap;
@@ -121,7 +122,7 @@ public sealed class CoolingPage : ScrollViewer
         }
         _find = Ui.Button("", () => { if (_selected is { } h) _app.Fans.Try(h, 100, DateTime.UtcNow); Refresh(); }).Margin(0, 12);
         var right = Ui.Stack(
-            Ui.Card(Ui.Stack(Ui.Text("Always on", 15, bold: true), Tick(_limits), Tick(Ui.Text($"Full speed at {FanCurve.FullAt:0} °C")),
+            Ui.Card(Ui.Stack(Ui.Text("Always on", 15, bold: true), Tick(_limits), Tick(Ui.Text($"Full speed when the CPU or graphics card reaches {FanCurve.FullAt:0} °C")),
                 Tick(Ui.Text("A lost sensor hands the fan to the BIOS")), Tick(Ui.Text("Warning if a fan or the pump stops"))), 14),
             Ui.Card(Ui.Stack(Ui.Text("Which fan is this?", 15, bold: true), Ui.Note("Runs the selected fan at full speed for a few seconds, so you can hear it.").Margin(0, 6), _find), 14).Margin(0, 14),
             Ui.Card(Ui.Stack(Ui.Text("Temperatures", 15, bold: true).Margin(0, 0, 0, 4), _temps), 14).Margin(0, 14));
@@ -300,7 +301,12 @@ public sealed class CoolingPage : ScrollViewer
         _loading = true;
         var s = Current(header);
         _name.Text = NameOf(header);
-        foreach (var b in _sources) b.IsChecked = (FanSource)b.Tag == s.Source;
+        foreach (var b in _sources)
+        {
+            b.IsChecked = (FanSource)b.Tag == s.Source;
+            b.IsEnabled = FanSettings.CanFollow(header, (FanSource)b.Tag);
+            b.ToolTip = b.IsEnabled ? null : "The pump and radiator cool the CPU, so they can't follow the graphics card alone.";
+        }
         _up.Value = s.UpSeconds;
         _down.Value = s.DownSeconds;
         bool noisy = s.NoisyTo > s.NoisyFrom;
@@ -318,6 +324,9 @@ public sealed class CoolingPage : ScrollViewer
         _noisySliders.Visibility = s.NoisyTo > s.NoisyFrom ? Visibility.Visible : Visibility.Collapsed;
         bool changed = !s.SameAs(Saved(header));
         _save.IsEnabled = _undo.IsEnabled = changed;
+        _measuredSpeeds.Text = s.Calibration is not { } c ? ""
+            : $"Measured: {c.TopRpm:#,0} rpm at full speed, " + (c.Stopped ? $"starts by itself from {c.LowestStable:0}%." : $"still turning at {c.LowestStable:0}%, the slowest speed tried.");
+        _measuredSpeeds.Visibility = s.Calibration is null ? Visibility.Collapsed : Visibility.Visible;
         _limits.Text = $"{(FanGuard.IsCooler(header) ? "This fan or pump" : "This fan")} never below {min:0}%";
     }
 

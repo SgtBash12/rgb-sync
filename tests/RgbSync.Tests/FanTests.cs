@@ -285,6 +285,30 @@ public class FanCurveTests
     }
 
     [Fact]
+    public void TheCpuCoolerNeverFollowsOnlyTheGraphicsCard()
+    {
+        foreach (var header in new[] { "CPU Fan", "CPU Optional Fan", "System Fan #4 / Pump" })
+        {
+            var s = new FanSettings { Source = FanSource.Gpu, Curve = { new(45, 35), new(95, 100) } };
+            s.Clean(header);
+            Assert.Equal(FanSource.Hotter, s.Source);
+        }
+        var front = new FanSettings { Source = FanSource.Gpu, Curve = { new(45, 35), new(95, 100) } };
+        front.Clean("System Fan #1");
+        Assert.Equal(FanSource.Gpu, front.Source);
+    }
+
+    [Fact]
+    public void AVeryHotCpuBringsEveryFanToFullSpeed()
+    {
+        var gpu = FanSource.Gpu;
+        Assert.Equal(40, FanCurve.Demand(gpu, new Readings { CpuTemp = 94, GpuTemp = 40 }));
+        Assert.Equal(96, FanCurve.Demand(gpu, new Readings { CpuTemp = 96, GpuTemp = 40 }));
+        Assert.Equal(96, FanCurve.Demand(FanSource.Cpu, new Readings { CpuTemp = 40, GpuTemp = 96 }));
+        Assert.Null(FanCurve.Demand(gpu, new Readings { CpuTemp = 40 }));
+    }
+
+    [Fact]
     public void FindingAFanRunsItAtFullSpeedForAMoment()
     {
         var c = new FanController(new CoolingSettings());
