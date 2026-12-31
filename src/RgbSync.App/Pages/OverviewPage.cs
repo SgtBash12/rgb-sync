@@ -20,7 +20,7 @@ public sealed class OverviewPage : Grid
     /// <summary>Names a fan header can have to show up in the picture, and where.</summary>
     private static readonly (string Name, Point At)[] FanPlaces =
     {
-        ("Radiator fans", new Point(854, 347)), ("Front fans", new Point(1408, 758)), ("Shroud fans", new Point(628, 1094)), ("Rear fan", new Point(524, 640)),
+        ("Radiator fans", new Point(854, 347)), ("Front fans", new Point(1408, 758)), ("Shroud fans", new Point(628, 1094)), ("Rear fan", new Point(500, 664)),
         ("Pump and radiator", new Point(854, 347)), ("Pump", new Point(1020, 690)), ("Cooler", new Point(854, 347)),
     };
 
