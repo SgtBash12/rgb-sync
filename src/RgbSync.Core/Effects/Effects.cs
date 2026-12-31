@@ -175,7 +175,7 @@ public sealed class FireworksEffect(double speed) : IEffect
         // The strongest light decides the colour, so bursts that overlap stay bold instead of mixing to yellow or white.
         void Add(Rgb c, double light)
         {
-            double w = light * light * light;
+            double w = light * light;
             r += c.R * w; g += c.G * w; b += c.B * w; weights += w;
             dark *= 1 - Math.Min(1, light);
         }
@@ -205,7 +205,9 @@ public sealed class FireworksEffect(double speed) : IEffect
         }
         static double Smooth(double x) => x >= 1 ? 1 : x * x * (3 - 2 * x);
         if (weights < 1e-12) return Night;
-        byte Mix(double sum, byte night) => (byte)(sum / weights * (1 - dark) + night * dark);
+        // Opposite colours, such as green and pink, still pass through grey where they meet: take most of that grey out.
+        double grey = 0.8 * Math.Min(r, Math.Min(g, b)), most = Math.Max(r, Math.Max(g, b)), scale = most / (most - grey) / weights;
+        byte Mix(double sum, byte night) => (byte)Math.Min(255, (sum - grey) * scale * (1 - dark) + night * dark);
         return new Rgb(Mix(r, Night.R), Mix(g, Night.G), Mix(b, Night.B));
     }
 }
