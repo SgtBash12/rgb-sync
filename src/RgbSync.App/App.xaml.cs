@@ -339,7 +339,8 @@ public partial class App : Application
 
     private void CheckForegroundProgram()
     {
-        if (Engine.Paused || _focus) return;
+        // While locked the lock screen is in front, which would end the automatic profile of the program behind it.
+        if (Engine.Paused || _focus || _locked) return;
         var program = ForegroundApp.Current();
         if (program is null || program.Equals("ControlCenter", StringComparison.OrdinalIgnoreCase) || program.Equals("RgbSync", StringComparison.OrdinalIgnoreCase)) return;
         var wanted = _picker.Pick(Settings.AutoProfiles, program, Store.ProfileExists, DateTime.UtcNow);
@@ -399,6 +400,8 @@ public partial class App : Application
         bool idle = Settings.IdleEnabled
                     && CurrentEffect.Type != EffectType.Screen
                     && IdleTime.Current >= TimeSpan.FromMinutes(Math.Max(1, Settings.IdleMinutes));
+        // "Keep running while locked" would be pointless if the lights dimmed after a few minutes. Lights that were already dim stay dim.
+        if (idle && _locked && !Settings.OffWhenLocked) return;
         if (idle == _idle) return;
         _idle = idle;
         UpdateBrightnessFactor();

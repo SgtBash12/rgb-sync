@@ -50,7 +50,8 @@ the fans on your own curves. That is off until you turn it on; until then the BI
 - **Automatic profiles:** for example calm white while SolidWorks is in front, something livelier in Blender.
 - **Render alerts:** with the included Blender add-on (`extras/blender`), the case pulses green when a render
   finishes and red when it is cancelled.
-- **Night dimming** on a schedule, and lights off while Windows is locked.
+- **Night dimming** on a schedule, and lights off while Windows is locked, or running on if you prefer
+  (Automation page).
 - **Dim when away:** after 10 minutes (adjustable) without keyboard or mouse input the lights fade down, and they
   come back as soon as you return. Screen sync never dims.
 - **Focus mode:** Ctrl+Alt+F, the Focus button or the tray menu sets one calm, still white everywhere and pauses
